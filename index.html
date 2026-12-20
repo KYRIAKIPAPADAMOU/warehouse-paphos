@@ -85,8 +85,8 @@
 
     <div class="hero" id="hero" hidden>
       <button class="heromain" id="newBtn"><i data-ic="plus"></i> New move<small>Delivery, receipt, return…</small></button>
-      <button class="herosub" id="wbBtn"><i data-ic="file"></i> Read waybills<small>Photo or PDF · several at once</small></button>
-      <button class="herosub" id="scanBtn"><i data-ic="camera"></i> Scan unit labels<small>Take photos of the stickers</small></button>
+      <button class="herosub" id="wbBtn"><i data-ic="file"></i> Read waybills<small>The app fills in the move from the waybill</small></button>
+      <button class="herosub" id="scanBtn"><i data-ic="camera"></i> Scan unit labels<small>The app fills in the move from the stickers</small></button>
       <p class="herodrop" id="heroDrop">On the computer you can also drag waybill files onto this box.</p>
     </div>
     <input type="file" id="wbIn" accept="image/*,application/pdf" multiple hidden>
@@ -174,7 +174,7 @@
     <div class="ai" id="aiBox" hidden></div>
     <fieldset class="types" id="dType"><legend>What happened?</legend></fieldset>
     <div class="formgrid">
-      <label>Date<input type="date" id="dDate" required></label>
+      <label>Date – tap to change<span class="datewrap"><input type="date" id="dDate" required><i data-ic="calendar"></i></span></label>
       <label id="dWayL">Waybill number<input id="dWay" autocomplete="off"></label>
     </div>
     <h3>Units</h3>

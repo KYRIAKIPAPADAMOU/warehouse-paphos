@@ -205,3 +205,10 @@ dialog form { padding: 18px; }
 .pwv { font-family: ui-monospace, Consolas, monospace; letter-spacing: .03em; }
 .cell[data-model] { cursor: pointer; }
 .cell[data-model]:hover { box-shadow: 0 3px 10px rgba(32,53,125,.15); }
+
+/* date field: show clearly that it can be changed */
+.datewrap { position: relative; display: block; margin-top: 4px; }
+.datewrap input { display: block; width: 100%; margin: 0; padding-right: 48px; text-align: left; -webkit-appearance: none; appearance: none; background: #fff; min-height: 48px; color: var(--ink); font-size: 1.05rem; }
+.datewrap input::-webkit-date-and-time-value { text-align: left; }
+.datewrap input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.datewrap .ic { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; margin: 0; color: var(--brand); pointer-events: none; }

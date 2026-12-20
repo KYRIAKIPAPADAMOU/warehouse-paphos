@@ -878,15 +878,13 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
 
 // ---------- "New version" bar ----------
-const APP_VERSION = "11";
+const APP_VERSION = "12";
 async function checkVersion() {
   try {
     const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
     if (!r.ok) return;
     const v = await r.json();
     if (String(v.version) === APP_VERSION) return;
-    const ul = $("updNotes"); ul.textContent = "";
-    for (const n of (v.notes || []).slice(0, 4)) { const li = document.createElement("li"); li.textContent = n; ul.appendChild(li); }
     $("updBar").hidden = false;
   } catch { /* offline */ }
 }

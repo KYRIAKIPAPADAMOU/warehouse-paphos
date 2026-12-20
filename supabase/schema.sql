@@ -246,3 +246,63 @@ grant execute on function public.save_move(jsonb, uuid) to authenticated;
 create table if not exists public.app_secrets (key text primary key, value jsonb not null, created_at timestamptz not null default now());
 alter table public.app_secrets enable row level security;
 revoke all on public.app_secrets from anon, authenticated;
+
+-- ===== Waybill reading, other materials, kept waybill files =====
+create table if not exists public.reader_log (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid(),
+  kind text not null, files int not null default 1,
+  in_tokens int not null default 0, out_tokens int not null default 0,
+  at timestamptz not null default now());
+alter table public.reader_log enable row level security;
+revoke all on public.reader_log from anon, authenticated;
+grant select on public.reader_log to authenticated;
+create policy "reader log admin read" on public.reader_log for select to authenticated using ((select private.is_admin()));
+
+alter table public.moves add column if not exists extras jsonb not null default '[]';
+alter table public.moves add column if not exists file_path text not null default '';
+
+create or replace function public.save_move(p jsonb, p_id uuid default null) returns uuid
+language plpgsql set search_path to '' as $function$
+declare mid uuid; it jsonb; s jsonb; me text; ex jsonb;
+begin
+  select display_name into me from public.profiles where id = (select auth.uid());
+  ex := case when jsonb_typeof(p->'extras') = 'array' then p->'extras' else '[]'::jsonb end;
+  if p_id is null then
+    insert into public.moves (type, date, waybill, customer, project, note, operator, via, extras, file_path)
+    values (p->>'type', (p->>'date')::date, coalesce(p->>'waybill',''), coalesce(p->>'customer',''), coalesce(p->>'project',''),
+            coalesce(p->>'note',''), coalesce(me,''), coalesce(p->>'via','manual'), ex, coalesce(p->>'file_path',''))
+    returning id into mid;
+  else
+    update public.moves set type = p->>'type', date = (p->>'date')::date, waybill = coalesce(p->>'waybill',''),
+      customer = coalesce(p->>'customer',''), project = coalesce(p->>'project',''), note = coalesce(p->>'note',''),
+      extras = case when p ? 'extras' then ex else extras end,
+      file_path = case when p ? 'file_path' then coalesce(p->>'file_path','') else file_path end,
+      edited_by = (select auth.uid()), edited_at = now()
+    where id = p_id returning id into mid;
+    if mid is null then raise exception 'not allowed or not found'; end if;
+    delete from public.move_items where move_id = mid;
+    if p ? 'serials' then delete from public.serials where move_id = mid; end if;
+  end if;
+  if jsonb_array_length(coalesce(p->'items','[]'::jsonb)) = 0 then raise exception 'no items'; end if;
+  for it in select * from jsonb_array_elements(p->'items') loop
+    insert into public.move_items (move_id, model, qty, customer, label)
+    values (mid, it->>'model', (it->>'qty')::int, coalesce(it->>'customer',''), coalesce(it->>'label',''));
+  end loop;
+  for s in select * from jsonb_array_elements(coalesce(p->'serials','[]'::jsonb)) loop
+    insert into public.serials (move_id, serial, k, ean, code, model, part)
+    values (mid, coalesce(s->>'serial',''), coalesce(s->>'k',''), coalesce(s->>'ean',''), coalesce(s->>'code',''), s->>'model', s->>'part');
+  end loop;
+  return mid;
+end $function$;
+
+-- private bucket for the waybill files (PDF / photo, max 10 MB)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('waybills', 'waybills', false, 10485760, array['application/pdf','image/jpeg','image/png'])
+on conflict (id) do nothing;
+create policy "waybills read" on storage.objects for select to authenticated
+  using (bucket_id = 'waybills' and (select private.can_use()));
+create policy "waybills add" on storage.objects for insert to authenticated
+  with check (bucket_id = 'waybills' and (select private.can_use()) and owner_id = ((select auth.uid()))::text);
+create policy "waybills admin delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'waybills' and (select private.is_admin()));

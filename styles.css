@@ -11,7 +11,7 @@ body { margin: 0; font: 18px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, 
 h1, h2, h3 { line-height: 1.2; margin: 0 0 .5em; }
 h2 { font-size: 1.3rem; } h3 { font-size: 1.08rem; margin-top: 1.2em; }
 button, input, select { font: inherit; }
-input, select { width: 100%; min-height: 48px; padding: 8px 12px; border: 1.5px solid #b9c5cc; border-radius: 10px; background: #fff; color: var(--ink); }
+input, select, textarea { width: 100%; min-height: 48px; padding: 8px 12px; border: 1.5px solid #b9c5cc; border-radius: 10px; background: #fff; color: var(--ink); }
 input:focus-visible, select:focus-visible, button:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
 label { display: block; margin: 0 0 12px; color: var(--mute); font-size: .95rem; }
 label > input, label > select { margin-top: 4px; color: var(--ink); font-size: 1.05rem; }
@@ -100,8 +100,8 @@ th { color: var(--mute); font-weight: 600; }
 .hero.drag { border-color: var(--brand); background: var(--bluebg); }
 .hero button { white-space: normal; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 14px; text-align: center; }
 .hero button small { font-weight: 500; font-size: .85rem; opacity: .9; }
-.heromain { min-height: 110px; background: var(--acc); border: 0; color: #fff; font-size: 1.6rem; font-weight: 800; box-shadow: 0 6px 18px rgba(237,28,37,.3); }
-.heromain:hover { background: #d4141d; }
+.heromain { min-height: 110px; background: var(--brand); border: 0; color: #fff; font-size: 1.6rem; font-weight: 800; box-shadow: 0 6px 18px rgba(32,53,125,.3); }
+.heromain:hover { background: var(--brand2); }
 .heromain span { font-size: 2rem; line-height: 1; }
 .herosub { min-height: 110px; font-size: 1.15rem; border-width: 2px; }
 .herosub span { font-size: 1.6rem; line-height: 1.1; }
@@ -126,6 +126,10 @@ th { color: var(--mute); font-weight: 600; }
 .scanbox .sl { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 10px; align-items: center; background: var(--bg); border-radius: 8px; padding: 8px 10px; font-size: .95rem; }
 .scanbox .sl.bad { outline: 2px solid #f0a020; }
 .scanbox .sl select { grid-column: 1 / -1; }
+textarea { font: inherit; font-size: 1.05rem; margin-top: 4px; color: var(--ink); }
+.lnote { grid-column: 1 / -1; color: #9a5b00; background: #fff4e0; border-radius: 8px; padding: 4px 10px; font-size: .92rem; font-weight: 600; }
+.extras summary { cursor: pointer; color: var(--brand); font-weight: 600; }
+.extras ul { margin: 4px 0; }
 .scanbox .sl .x { min-height: 40px; padding: 4px 12px; }
 .foot { text-align: center; color: var(--mute); font-size: .85rem; padding: 18px; }
 

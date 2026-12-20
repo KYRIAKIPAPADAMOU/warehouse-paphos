@@ -1,5 +1,5 @@
 // Warehouse in Paphos – service worker: offline shell + push notifications.
-const CACHE = "wp-v7";
+const CACHE = "wp-v8";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "config.js", "manifest.webmanifest", "icons/icon-192.png", "icons/favicon.png"];
 
 self.addEventListener("install", (e) => {
@@ -39,7 +39,7 @@ self.addEventListener("push", (e) => {
     await self.registration.showNotification(title, {
       body, tag: d.tag || undefined, renotify: true,
       icon: "icons/icon-192.png", badge: "icons/favicon.png",
-      requireInteraction: d.kind === "low",
+      requireInteraction: d.kind === "low" || d.kind === "odd",
       data: { count, kind: d.kind },
     });
     const wins = await self.clients.matchAll({ type: "window" });

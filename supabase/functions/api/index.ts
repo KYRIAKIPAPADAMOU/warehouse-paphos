@@ -102,7 +102,7 @@ async function pushTo(userIds: string[], payload: Record<string, unknown>) {
 
 const TYPE_TEXT: Record<string, string> = { out: "Delivery", in: "Received", ret: "Customer return", back: "Returned to supplier", adj: "Correction" };
 
-async function notify(me: { id: string; display_name: string; role: string }, moveId: string, isEdit: boolean) {
+async function notify(me: { id: string; display_name: string; role: string }, moveId: string, isEdit: boolean, codes: string[] = []) {
   const { data: mv } = await admin.from("moves").select("*, move_items(model, qty, customer)").eq("id", moveId).maybeSingle();
   if (!mv || (mv.created_by !== me.id && mv.edited_by !== me.id && me.role !== "admin")) return { sent: 0 };
   const { data: people } = await admin.from("profiles").select("id, role, perms").eq("active", true);
@@ -110,13 +110,24 @@ async function notify(me: { id: string; display_name: string; role: string }, mo
   const others = (people ?? []).filter((p) => p.id !== me.id && wants(p, "notify_moves")).map((p) => p.id);
   const everyone = (people ?? []).filter((p) => wants(p, "notify_low")).map((p) => p.id);
   const items = (mv.move_items ?? []) as { model: string; qty: number; customer: string }[];
-  const what = items.map((i) => `${i.model} ×${Math.abs(i.qty)}`).join(", ");
+  const extras = Array.isArray(mv.extras) ? (mv.extras as string[]) : [];
+  const what = items.map((i) => `${i.model} ×${Math.abs(i.qty)}`).join(", ") +
+    (extras.length ? ` + other materials: ${extras.slice(0, 2).join(", ")}${extras.length > 2 ? ` and ${extras.length - 2} more` : ""}` : "");
   let sent = await pushTo(others, {
     kind: "move", from: me.display_name, edit: isEdit,
     title: isEdit ? `${me.display_name} changed a move` : `New move from ${me.display_name}`,
     body: `${TYPE_TEXT[mv.type] ?? mv.type}${mv.waybill ? " · " + mv.waybill : ""}: ${what}`,
     tag: "moves-" + me.id,
   });
+  // a scanned unit label carried a model code that is not one of ours (e.g. another brand)
+  const odd = (Array.isArray(codes) ? codes : []).map((c) => String(c).slice(0, 40)).filter(Boolean).slice(0, 5);
+  if (odd.length) {
+    sent += await pushTo((people ?? []).filter((p) => p.id !== me.id).map((p) => p.id), {
+      kind: "odd", title: "⚠ Different model scanned",
+      body: `${me.display_name} scanned ${odd.join(", ")}${mv.waybill ? " (waybill " + mv.waybill + ")" : ""}. This is not one of our CF models – please check.`,
+      tag: "odd-" + moveId,
+    });
+  }
   // low stock for the models in this move
   const { data: st } = await admin.from("settings").select("low_threshold").eq("id", 1).single();
   const low = st?.low_threshold ?? 2;
@@ -149,7 +160,7 @@ Deno.serve(async (req) => {
     const me = await caller(req);
     if (!me) return fail("Please sign in again.", 401);
     if (action === "vapid_key") return json({ publicKey: (await vapid()).publicKey });
-    if (action === "notify") return json(await notify(me, b.move_id, !!b.edit));
+    if (action === "notify") return json(await notify(me, b.move_id, !!b.edit, (b as unknown as { codes?: string[] }).codes ?? []));
     if (action === "test_push") return json({ sent: await pushTo([me.id], { kind: "test", title: "Notifications are on ✔", body: "You will be told about new moves and low stock.", tag: "test" }) });
     if (me.role !== "admin") return fail("Only the owner can do this.", 403);
     if (action === "create_user") return await makeUser(b, b.role === "admin" ? "admin" : "staff");

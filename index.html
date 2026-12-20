@@ -20,7 +20,7 @@
 <body>
 <header class="top">
   <div class="brand">
-    <img class="hlogo" src="icons/header.png?v=1" alt="" width="68" height="68">
+    <img class="hlogo" src="icons/header.svg?v=1" alt="" width="68" height="68">
     <div>
       <h1>Europlumb's Warehouse in Paphos</h1>
       <p class="by">Created by Kyriaki Papadamou</p>
@@ -30,10 +30,10 @@
     <span id="whoName"></span>
     <button class="ghost small" id="menuBtn" aria-haspopup="true" aria-expanded="false">Menu ▾</button>
     <div class="menu" id="menu" hidden>
-      <button id="installBtn" hidden>📲 Install the app</button>
-      <button id="pushBtn">🔔 Turn on notifications</button>
-      <button id="pwBtn">🔑 Change my password</button>
-      <button id="outBtn">↩ Sign out</button>
+      <button id="installBtn" hidden><i data-ic="download"></i>Install the app</button>
+      <button id="pushBtn"><i data-ic="bell"></i><span>Turn on notifications</span></button>
+      <button id="pwBtn"><i data-ic="key"></i>Change my password</button>
+      <button id="outBtn"><i data-ic="logout"></i>Sign out</button>
     </div>
   </div>
 </header>
@@ -85,9 +85,9 @@
     <div class="installbar" id="installBar" hidden></div>
 
     <div class="hero" id="hero" hidden>
-      <button class="heromain" id="newBtn"><span aria-hidden="true">＋</span> New move<small>Delivery, receipt, return…</small></button>
-      <button class="herosub" id="wbBtn"><span aria-hidden="true">📄</span> Read waybills<small>Photo or PDF · several at once</small></button>
-      <button class="herosub" id="scanBtn"><span aria-hidden="true">📷</span> Scan unit labels<small>Take photos of the stickers</small></button>
+      <button class="heromain" id="newBtn"><i data-ic="plus"></i> New move<small>Delivery, receipt, return…</small></button>
+      <button class="herosub" id="wbBtn"><i data-ic="file"></i> Read waybills<small>Photo or PDF · several at once</small></button>
+      <button class="herosub" id="scanBtn"><i data-ic="camera"></i> Scan unit labels<small>Take photos of the stickers</small></button>
       <p class="herodrop" id="heroDrop">On the computer you can also drag waybill files onto this box.</p>
     </div>
     <input type="file" id="wbIn" accept="image/*,application/pdf" multiple hidden>
@@ -178,13 +178,13 @@
     <h3>Units</h3>
     <div id="lines"></div>
     <div class="row gap">
-      <button type="button" class="ghost" id="addLine">＋ Add another line</button>
-      <button type="button" class="ghost" id="dScan">📷 Scan unit labels</button>
+      <button type="button" class="ghost" id="addLine"><i data-ic="plus"></i>Add another line</button>
+      <button type="button" class="ghost" id="dScan"><i data-ic="camera"></i>Scan unit labels</button>
     </div>
     <div class="scanbox" id="scanBox" hidden></div>
     <label>Other materials (not counted in stock) – one per line
       <textarea id="dExtras" rows="2" placeholder="e.g. 10 m copper pipe"></textarea></label>
-    <p class="muted small" id="dFile" hidden>📄 The waybill file will be kept with this move.</p>
+    <p class="muted small" id="dFile" hidden><i data-ic="file"></i>The waybill file will be kept with this move.</p>
     <label>Note (optional)<input id="dNote" autocomplete="off"></label>
     <p class="warn" id="dWarn"></p>
     <p class="err" id="dErr" role="alert"></p>

@@ -39,6 +39,21 @@ let reading = null;      // AbortController of a reading in progress
 let readFile = null;     // the waybill file that was read: { blob, pdf }
 
 // ---------- helpers ----------
+// ---------- simple line icons ----------
+const ICONS = {
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>',
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  package: '<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+};
+function ic(n) { return `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ""}</svg>`; }
+document.querySelectorAll("i[data-ic]").forEach((el) => { el.outerHTML = ic(el.dataset.ic); });
+
 function toast(msg, ms = 3500) {
   const t = $("toast"); t.textContent = msg; t.hidden = false;
   clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), ms);
@@ -164,7 +179,7 @@ function lowList() {
 function renderLow() {
   const l = lowList();
   $("lowBar").hidden = !l.length;
-  $("lowBar").innerHTML = "⚠ Low stock: " + l.map((x) => `<b>${esc(x.code)}: ${x.qty === 0 ? "none" : x.qty < 0 ? x.qty + " (please check)" : "only " + x.qty}</b>`).join(" ");
+  $("lowBar").innerHTML = ic("alert") + "Low stock: " + l.map((x) => `<b>${esc(x.code)}: ${x.qty === 0 ? "none" : x.qty < 0 ? x.qty + " (please check)" : "only " + x.qty}</b>`).join(" ");
 }
 
 function newMoves() {
@@ -177,7 +192,7 @@ function renderNew() {
   if (!n.length) return;
   const by = {};
   for (const m of n) { const w = m.edited_at && m.edited_at > (me.seen_at || "") && m.created_at <= (me.seen_at || "") ? nameOf(m.edited_by) || whoOf(m) : whoOf(m); by[w] = (by[w] || 0) + 1; }
-  $("newTxt").textContent = "🔔 " + Object.entries(by).map(([w, c]) => `${c} new move${c > 1 ? "s" : ""} from ${w}`).join(" · ");
+  $("newTxt").innerHTML = ic("bell") + esc(Object.entries(by).map(([w, c]) => `${c} new move${c > 1 ? "s" : ""} from ${w}`).join(" · "));
 }
 $("newShow").onclick = () => { selectTab("moves"); $("q").value = ""; $("fType").value = ""; renderMoves(true); window.scrollTo({ top: 0, behavior: "smooth" }); };
 $("newSeen").onclick = async () => {
@@ -243,9 +258,9 @@ function renderMoves(onlyNew = false) {
     h += `<article class="mv${newIds.has(m.id) ? " new" : ""}">
       <div><div class="d">${fmtD(m.date)}</div><span class="t ${m.type}">${esc(T.l)}</span></div>
       <div>${head ? `<div>${head}</div>` : ""}${m.waybill ? `<div class="meta">Waybill <b>${esc(m.waybill)}</b>${m.project ? " · " + esc(m.project) : ""}</div>` : m.project ? `<div class="meta">${esc(m.project)}</div>` : ""}
-        <ul>${lines}</ul>${(m.extras || []).length ? `<details class="extras"><summary>📦 + ${m.extras.length} other material${m.extras.length === 1 ? "" : "s"}</summary><ul>${m.extras.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}${m.note ? `<div class="meta">Note: ${esc(m.note)}</div>` : ""}${ser ? `<div class="ser">Serials: ${ser}</div>` : ""}
+        <ul>${lines}</ul>${(m.extras || []).length ? `<details class="extras"><summary>${ic("package")}+ ${m.extras.length} other material${m.extras.length === 1 ? "" : "s"}</summary><ul>${m.extras.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}${m.note ? `<div class="meta">Note: ${esc(m.note)}</div>` : ""}${ser ? `<div class="ser">Serials: ${ser}</div>` : ""}
         <div class="meta">by <b>${esc(whoOf(m))}</b>${m.imported ? "" : " · " + fmtDT(m.created_at)}${m.edited_at ? ` · changed by ${esc(nameOf(m.edited_by) || "—")} ${fmtDT(m.edited_at)}` : ""}</div></div>
-      <div class="acts">${m.file_path ? `<button class="small ghost" data-file="${esc(m.file_path)}">📄 See waybill</button>` : ""}${canEdit(m) ? `<button class="small ghost" data-edit="${m.id}">Edit</button><button class="small red" data-del="${m.id}">Delete</button>` : ""}</div>
+      <div class="acts">${m.file_path ? `<button class="small ghost" data-file="${esc(m.file_path)}">${ic("file")}See waybill</button>` : ""}${canEdit(m) ? `<button class="small ghost" data-edit="${m.id}">Edit</button><button class="small red" data-del="${m.id}">Delete</button>` : ""}</div>
     </article>`;
   }
   $("moveList").innerHTML = h || '<p class="muted">Nothing found.</p>';
@@ -322,7 +337,7 @@ function addLine(it = {}) {
     <label class="qlbl">Qty<input class="qty" type="number" inputmode="numeric" step="1" value="${it.qty != null ? (draftType === "adj" ? it.qty : Math.abs(it.qty)) : 1}"></label>
     <label class="cust">Customer<input list="custList" autocomplete="off" value="${esc(it.customer ?? (prev ? prev.value : ""))}"></label>
     <button type="button" class="rm" aria-label="Remove this line" title="Remove">✕<span class="rmtxt"> Remove this line</span></button>
-    <div class="stockhint"></div>${it.note ? `<div class="lnote">⚠ ${esc(it.note)}</div>` : ""}`;
+    <div class="stockhint"></div>${it.note ? `<div class="lnote">${ic("alert")}${esc(it.note)}</div>` : ""}`;
   div.querySelector(".cust input").addEventListener("input", () => div.querySelector(".lnote")?.remove(), { once: true });
   $("lines").appendChild(div);
   setType(draftType);
@@ -606,7 +621,7 @@ function renderScan() {
   box.innerHTML = `<b>Scanned units: ${scanned.length}</b>` + scanned.map((x, i) => {
     const m = modelBy(x.model), s = sold[norm(x.serial)];
     const warn = s && draftType === "out" ? `This serial has already left (${fmtD(s.date)}, ${s.customer || whoOf(s)})` : x.code && !byCode(x.code) ? `Code ${x.code} is not one of our models. Check the unit – the others will be told.` : "";
-    return `<div class="sl${!x.model || warn ? " bad" : ""}"><span><b>${x.model ? esc(x.model) + " · " + (x.part === "in" ? "indoor" : "outdoor") : "❓ Unknown unit"}</b>${m?.btu ? " · " + esc(btuTxt(m.btu)) : ""}<br>${x.code ? esc(x.code) + " · " : ""}Serial: ${esc(x.serial || "—")}${warn ? `<br><span class="err">⚠️ ${esc(warn)}</span>` : ""}</span>` +
+    return `<div class="sl${!x.model || warn ? " bad" : ""}"><span><b>${x.model ? esc(x.model) + " · " + (x.part === "in" ? "indoor" : "outdoor") : "Unknown unit"}</b>${m?.btu ? " · " + esc(btuTxt(m.btu)) : ""}<br>${x.code ? esc(x.code) + " · " : ""}Serial: ${esc(x.serial || "—")}${warn ? `<br><span class="err">${ic("alert")}${esc(warn)}</span>` : ""}</span>` +
       `<button type="button" class="ghost x" data-unscan="${i}" aria-label="Remove this unit">✕</button>` +
       (x.model || isForeign(x) ? "" : `<select data-fix="${i}" aria-label="What is this unit?"><option value="">What is this? Choose once – it will be remembered…</option>${ch.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</select>`) + "</div>";
   }).join("");
@@ -868,7 +883,7 @@ async function enablePush(quiet = false) {
     return true;
   } catch (err) { if (!quiet) toast("Could not turn on notifications: " + err.message, 7000); return false; }
 }
-function updatePushBtn(on) { $("pushBtn").textContent = on ? "🔔 Notifications are on (send test)" : "🔔 Turn on notifications"; }
+function updatePushBtn(on) { $("pushBtn").querySelector("span").textContent = on ? "Notifications are on (send test)" : "Turn on notifications"; }
 $("pushBtn").onclick = () => { closeMenu(); enablePush(false); };
 
 if ("serviceWorker" in navigator) {
@@ -878,7 +893,7 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
 
 // ---------- "New version" bar ----------
-const APP_VERSION = "13";
+const APP_VERSION = "14";
 async function checkVersion() {
   try {
     const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });

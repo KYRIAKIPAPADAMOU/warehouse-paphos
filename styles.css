@@ -182,3 +182,22 @@ dialog form { padding: 18px; }
 .updbar button { background: var(--brand); color: #fff; border: 0; font-weight: 700; padding: 8px 18px; border-radius: 8px; min-height: 40px; }
 .updbar button:hover { background: var(--brand2); }
 .hlogo { border-radius: 14px; }
+
+/* line icons */
+.ic { width: 1.15em; height: 1.15em; vertical-align: -0.2em; margin-right: .45em; flex: none; }
+.menu button .ic { color: var(--brand); }
+.hero .ic { display: block; margin: 0 auto 6px; width: 30px; height: 30px; }
+.heromain .ic { width: 32px; height: 32px; stroke-width: 2.5; }
+.lowbar .ic, .lnote .ic { margin-right: .35em; }
+.extras summary .ic { margin-right: .3em; }
+
+/* a little smaller on computers */
+@media (min-width: 900px) {
+  body { font-size: 16px; }
+  .hlogo { width: 58px; height: 58px; }
+  .heromain { min-height: 92px; font-size: 1.4rem; }
+  .herosub { min-height: 92px; font-size: 1.05rem; }
+  .hero .ic { width: 26px; height: 26px; }
+  .cell .qty { font-size: 2.1rem; }
+  .lowbar { font-size: 1rem; padding: 10px 14px; }
+}

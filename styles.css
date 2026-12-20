@@ -212,3 +212,7 @@ dialog form { padding: 18px; }
 .datewrap input::-webkit-date-and-time-value { text-align: left; }
 .datewrap input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .datewrap .ic { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; margin: 0; color: var(--brand); pointer-events: none; }
+
+/* "What happened?" not chosen yet */
+#dType.need { outline: 3px solid #f0a020; outline-offset: 6px; border-radius: 12px; background: #fff7e6; }
+#dType.need legend::after { content: " ← please choose"; color: #9a5b00; font-weight: 700; }

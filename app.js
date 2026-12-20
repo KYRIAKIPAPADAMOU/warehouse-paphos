@@ -30,6 +30,7 @@ let people = [];         // profiles
 let shown = 60;
 let editing = null;      // move being edited
 let draftType = "out";
+let typeChosen = true; // false: the person must pick “What happened?” before saving
 let busy = false;
 let eans = {};           // EAN barcode -> { model, part, code }
 let scanned = [];        // unit labels scanned into the open move
@@ -362,9 +363,10 @@ function modelOptions(sel) {
   }
   return h + (g !== null ? "</optgroup>" : "");
 }
-function setType(t) {
-  draftType = t;
-  $("dType").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.type === t)));
+function setType(t, chosen = true) {
+  draftType = t; typeChosen = chosen;
+  $("dType").classList.toggle("need", !chosen);
+  $("dType").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(chosen && b.dataset.type === t)));
   $("dWayL").firstChild.textContent = t === "in" ? "Invoice / delivery note number" : t === "adj" ? "Reference (optional)" : "Waybill number";
   document.querySelectorAll("#lines .line").forEach((l) => { l.classList.toggle("nocust", !TYPES[t].cust); l.querySelector(".cust").hidden = !TYPES[t].cust; l.querySelector(".qlbl").firstChild.textContent = t === "adj" ? "± Qty" : "Qty"; });
   checkStock();
@@ -386,7 +388,7 @@ function addLine(it = {}) {
     <div class="stockhint"></div>${it.note ? `<div class="lnote">${ic("alert")}${esc(it.note)}</div>` : ""}`;
   div.querySelector(".cust input").addEventListener("input", () => div.querySelector(".lnote")?.remove(), { once: true });
   $("lines").appendChild(div);
-  setType(draftType);
+  setType(draftType, typeChosen);
   return div;
 }
 $("addLine").onclick = () => { addLine().querySelector("select").focus(); };
@@ -445,6 +447,7 @@ $("moveForm").addEventListener("submit", async (e) => {
   const ls = readLines().filter((l) => l.model || l.customer);
   if (reading) return ($("dErr").textContent = "Please wait until the reading is finished, or press Stop.");
   if (scanned.some((x) => !x.model && !isForeign(x))) return ($("dErr").textContent = "Please choose what each scanned label is (in the scanned list).");
+  if (!typeChosen) { $("dType").scrollIntoView({ behavior: "smooth", block: "center" }); return ($("dErr").textContent = "Please choose “What happened?” at the top: delivery, receipt, return…"); }
   if (!$("dDate").value) return ($("dErr").textContent = "Please pick the date.");
   if (!ls.length) return ($("dErr").textContent = "Please choose at least one model.");
   for (const [n, l] of ls.entries()) {
@@ -579,9 +582,10 @@ function applyWaybill(r, url, pdf) {
   if (!r || typeof r !== "object") return aiShow("warn", "Could not understand the document", ["Please fill in the form by hand."], "", url, pdf);
   const allowed = myTypes();
   let t = ["out", "in", "ret", "back"].includes(r.type) ? r.type : "";
-  if (!t) { issues.push("It is not clear if this is a delivery or a receipt. Please choose “What happened?”."); t = allowed.includes("out") ? "out" : allowed[0]; }
-  else if (!allowed.includes(t)) { issues.push(`This looks like “${TYPES[t].long}”, which you cannot enter. Please check.`); t = allowed[0]; }
-  setType(t);
+  let sure = true;
+  if (!t) { issues.push("It is not clear if this is a delivery or a receipt. Please choose “What happened?” at the top."); t = allowed.includes("out") ? "out" : allowed[0]; sure = false; }
+  else if (!allowed.includes(t)) { issues.push(`This looks like “${TYPES[t].long}”, which you cannot enter. Please check.`); t = allowed[0]; sure = false; }
+  setType(t, sure);
   const d = typeof r.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : "";
   if (!d) issues.push("The date could not be read. Please enter it.");
   else { const days = (new Date(d) - new Date(today())) / 864e5; if (days > 2 || days < -400) issues.push(`The date ${fmtD(d)} looks wrong. Please check it.`); }
@@ -700,11 +704,13 @@ function afterScan(extra) {
   const odd = scanned.filter(isForeign).map((x) => x.code);
   if (odd.length) issues.unshift(`Not one of our models: ${[...new Set(odd)].join(", ")}. It is not counted in stock, and the others will be told when you save.`);
   if (unk) issues.unshift(`${unk === 1 ? "1 label was" : unk + " labels were"} not recognised. Choose what ${unk === 1 ? "it is" : "they are"} from the list below.`);
-  if (issues.length) aiShow("warn", "Please check", issues, "");
+  const pick = "Choose “What happened?” at the top: delivery to a customer, return from a customer, received from the supplier…";
+  if (issues.length) aiShow("warn", "Please check", typeChosen ? issues : [...issues, pick], "");
+  else if (!typeChosen) aiShow("warn", `Recognised ${scanned.length} ${scanned.length === 1 ? "unit" : "units"} ✓`, ["Now choose “What happened?” at the top: delivery to a customer, return from a customer, received from the supplier…"], "");
   else aiShow("ok", `Recognised ${scanned.length} ${scanned.length === 1 ? "unit" : "units"} ✓`, [], `Check the models and numbers${TYPES[draftType].cust ? ", write the customer" : ""} and press “Save”. You can scan more labels.`);
   renderScan();
 }
-$("scanBtn").onclick = () => { queue = []; openMove(null, "out", true); via = "scan"; $("scanIn").value = ""; $("scanIn").click(); };
+$("scanBtn").onclick = () => { queue = []; openMove(null, "out", true); setType(draftType, false); via = "scan"; $("scanIn").value = ""; $("scanIn").click(); };
 $("dScan").onclick = () => { $("scanIn").value = ""; $("scanIn").click(); };
 $("scanIn").onchange = () => { const fs = [...($("scanIn").files || [])]; if (fs.length) scanFiles(fs); };
 $("scanBox").addEventListener("click", (e) => { const b = e.target.closest("[data-unscan]"); if (!b) return; scanned.splice(+b.dataset.unscan, 1); scanDirty = true; afterScan([]); });
@@ -950,7 +956,7 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
 
 // ---------- "New version" bar ----------
-const APP_VERSION = "20";
+const APP_VERSION = "21";
 async function checkVersion() {
   try {
     const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });

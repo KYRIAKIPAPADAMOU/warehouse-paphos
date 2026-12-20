@@ -514,13 +514,12 @@ function applyWaybill(r, url, pdf) {
 
   let head = matchCustomer(r.customer, known) || matchCustomer(r.customer_written, known);
   if (TYPES[t].cust) {
-    if (!head && r.customer_written) { head = String(r.customer_written).trim().toUpperCase(); issues.push(`Customer “${head}” is new (not in the list). Check the spelling, or keep it as a new customer.`); }
-    else if (head && r.customer_written && !new RegExp(head.split(/\s+/)[0].replace(/[^\w]/g, ""), "i").test(r.customer_written)) issues.push(`Customer: it says “${r.customer_written}” and I matched it to ${head}. Please check.`);
+    if (!head && r.customer_written) { head = String(r.customer_written).trim().toUpperCase(); issues.push(`New customer: “${head}”. Check the spelling.`); }
     else if (!head) issues.push("The customer could not be read.");
   }
 
   const lines = [];
-  let bracketCust = false;
+  let bracketCust = false; const newLineCust = new Set();
   for (const it of Array.isArray(r.items) ? r.items : []) {
     const m = typeof it?.model === "string" ? it.model.trim() : "";
     const q = Number(it?.qty);
@@ -530,12 +529,13 @@ function applyWaybill(r, url, pdf) {
       const lc = matchCustomer(it.line_customer, known) || matchCustomer(it.line_customer_written, known);
       c = lc || String(it.line_customer_written).trim().toUpperCase();
       bracketCust = true;
-      if (!lc) issues.push(`Line “${it.text}”: customer “${c}” is new. Check it, or change it to ${head || "the right customer"}.`);
+      if (!lc && c !== head) newLineCust.add(c);
     }
     if (!Number.isInteger(q) || q < 1) { issues.push(`The quantity in “${it?.text || m}” could not be read. Please check it.`); lines.push({ model: m, qty: 1, customer: c }); continue; }
     const same = lines.find((x) => x.model === m && x.customer === c);
     if (same) same.qty += q; else lines.push({ model: m, qty: q, customer: c });
   }
+  if (newLineCust.size) issues.push(`New customer${newLineCust.size > 1 ? "s" : ""} on the lines: ${[...newLineCust].join(", ")}. Check the spelling.`);
   if (!lines.length) issues.push("No air-conditioner units were found on the document.");
   $("lines").innerHTML = "";
   if (lines.length) for (const l of lines) addLine({ model: l.model, qty: l.qty, customer: TYPES[t].cust ? l.customer : "" });
@@ -545,11 +545,10 @@ function applyWaybill(r, url, pdf) {
   if (bracketCust && head) notes.push("Waybill to: " + head);
   if (Array.isArray(r.ignored) && r.ignored.length) notes.push("Other items: " + r.ignored.join("; "));
   $("dNote").value = notes.join(" · ");
-  if (r.other_waybill_visible) issues.push("Another waybill is partly visible in the picture. Only the front one was read.");
-  for (const p of Array.isArray(r.problems) ? r.problems : []) if (typeof p === "string" && p.trim()) issues.push(p.trim());
+  for (const p of (Array.isArray(r.problems) ? r.problems : []).slice(0, 3)) if (typeof p === "string" && p.trim()) issues.push(p.trim());
   if (r.confident === false && !issues.length) issues.push("The reading is not sure about everything. Please check all the fields.");
   checkStock();
-  if (issues.length) aiShow("warn", "Please check: some points need you", issues, "Correct or fill in what is needed. Nothing is saved until you press “Save”.", url, pdf);
+  if (issues.length) aiShow("warn", "Please check", issues, "", url, pdf);
   else aiShow("ok", "Read it ✓", [], "Compare with the waybill and press “Save”.", url, pdf);
 }
 

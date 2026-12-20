@@ -875,7 +875,29 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
   navigator.serviceWorker.addEventListener("message", (e) => { if (e.data?.type === "refresh") refresh(); });
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
+
+// ---------- "New version" bar ----------
+const APP_VERSION = "9";
+async function checkVersion() {
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const v = await r.json();
+    if (String(v.version) === APP_VERSION) return;
+    const ul = $("updNotes"); ul.textContent = "";
+    for (const n of (v.notes || []).slice(0, 4)) { const li = document.createElement("li"); li.textContent = n; ul.appendChild(li); }
+    $("updBar").hidden = false;
+  } catch { /* offline */ }
+}
+$("updBtn").addEventListener("click", async () => {
+  $("updBtn").disabled = true; $("updBtn").textContent = "Updating…";
+  try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch { /* */ }
+  try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch { /* */ }
+  location.reload();
+});
+checkVersion();
+setInterval(checkVersion, 10 * 60 * 1000);
 setInterval(refresh, 60000);
 
 sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") { me = null; } });

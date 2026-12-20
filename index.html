@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Warehouse in Paphos</title>
+<meta name="description" content="Stock and moves of the Paphos warehouse. Created by Kyriaki Papadamou.">
+<meta name="theme-color" content="#0f3d4f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Warehouse">
+<link rel="stylesheet" href="styles.css">
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <img src="icons/icon-192.png" alt="" width="44" height="44">
+    <div>
+      <h1>Warehouse in Paphos</h1>
+      <p class="by">Created by Kyriaki Papadamou</p>
+    </div>
+  </div>
+  <div class="who" id="whoBox" hidden>
+    <span id="whoName"></span>
+    <button class="ghost small" id="menuBtn" aria-haspopup="true" aria-expanded="false">Menu ▾</button>
+    <div class="menu" id="menu" hidden>
+      <button id="installBtn" hidden>📲 Install the app</button>
+      <button id="pushBtn">🔔 Turn on notifications</button>
+      <button id="pwBtn">🔑 Change my password</button>
+      <button id="outBtn">↩ Sign out</button>
+    </div>
+  </div>
+</header>
+
+<main id="app">
+  <!-- sign in -->
+  <section id="login" class="card narrow" hidden>
+    <h2>Sign in</h2>
+    <form id="loginForm" autocomplete="on">
+      <label>User name<input id="lUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label>Password<input id="lPw" name="password" type="password" autocomplete="current-password" required></label>
+      <p class="err" id="lErr" role="alert"></p>
+      <button class="primary big" type="submit">Sign in</button>
+    </form>
+    <p class="hint">Forgot your password? Ask Kyriaki to give you a new one.</p>
+  </section>
+
+  <!-- first-time setup: only while there is no owner yet -->
+  <section id="setup" class="card narrow" hidden>
+    <h2>First-time setup</h2>
+    <p>Create the owner account. Only the owner can add other people.</p>
+    <form id="setupForm">
+      <label>Your name<input id="sName" value="Kyriaki" required></label>
+      <label>User name (for signing in)<input id="sUser" value="kyriaki" autocapitalize="none" spellcheck="false" required></label>
+      <label>Password (at least 6 characters)<input id="sPw" type="password" autocomplete="new-password" minlength="6" required></label>
+      <label>Password again<input id="sPw2" type="password" autocomplete="new-password" minlength="6" required></label>
+      <p class="err" id="sErr" role="alert"></p>
+      <button class="primary big" type="submit">Create owner account</button>
+    </form>
+  </section>
+
+  <section id="closed" class="card narrow" hidden>
+    <h2>The app is closed</h2>
+    <p>The owner has closed the app for now. Please ask Kyriaki.</p>
+  </section>
+
+  <!-- main -->
+  <section id="main" hidden>
+    <div class="lowbar" id="lowBar" hidden role="alert"></div>
+    <div class="newbar" id="newBar" hidden>
+      <span id="newTxt"></span>
+      <span class="row"><button class="small" id="newShow">Show</button><button class="small ghost" id="newSeen">OK, seen</button></span>
+    </div>
+    <div class="installbar" id="installBar" hidden></div>
+
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="stock" aria-selected="true">Stock</button>
+      <button role="tab" data-tab="moves" aria-selected="false">Moves</button>
+      <button role="tab" data-tab="admin" aria-selected="false" id="adminTab" hidden>Settings</button>
+    </nav>
+
+    <div id="tab-stock" class="tab">
+      <div class="grid" id="stockGrid"></div>
+      <label class="check"><input type="checkbox" id="showOld"> Show old models too</label>
+    </div>
+
+    <div id="tab-moves" class="tab" hidden>
+      <div class="filters">
+        <input id="q" type="search" placeholder="Search customer, waybill, model, serial, person…" aria-label="Search">
+        <select id="fType" aria-label="Type"></select>
+        <button class="ghost" id="xlsBtn">⬇ Excel</button>
+      </div>
+      <p class="muted" id="movesCount"></p>
+      <div id="moveList"></div>
+      <button class="ghost wide" id="moreBtn" hidden>Show more</button>
+    </div>
+
+    <div id="tab-admin" class="tab" hidden>
+      <div class="card">
+        <h2>People</h2>
+        <div id="peopleList"></div>
+        <h3>Add a person</h3>
+        <form id="addUser" class="formgrid">
+          <label>Name (shown in the app)<input id="uName" placeholder="e.g. Agapios" required></label>
+          <label>User name (for signing in)<input id="uUser" placeholder="e.g. agapios" autocapitalize="none" spellcheck="false" required></label>
+          <label>Password<input id="uPw" placeholder="at least 6 characters" minlength="6" required></label>
+          <label>Role<select id="uRole"><option value="staff">Staff</option><option value="admin">Owner (full rights)</option></select></label>
+          <p class="err" id="uErr" role="alert"></p>
+          <button class="primary" type="submit">Add person</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Warnings</h2>
+        <label class="inline">Warn in red when a model has this many or fewer:
+          <input id="lowN" type="number" min="0" max="50" inputmode="numeric" style="width:90px"></label>
+        <button id="lowSave">Save</button>
+      </div>
+      <div class="card">
+        <h2>Models</h2>
+        <div id="modelTable"></div>
+        <h3>Add a model</h3>
+        <form id="addModel" class="formgrid">
+          <label>Code<input id="mCode" placeholder="e.g. CF25" required></label>
+          <label>Group<input id="mGrp" placeholder="e.g. CF (2023–now)"></label>
+          <label>BTU<input id="mBtu" inputmode="numeric"></label>
+          <label>Indoor unit code<input id="mIn"></label>
+          <label>Outdoor unit code<input id="mOut"></label>
+          <label>Set code<input id="mSet"></label>
+          <p class="err" id="mErr" role="alert"></p>
+          <button class="primary" type="submit">Add model</button>
+        </form>
+      </div>
+      <div class="card danger">
+        <h2>Close the app</h2>
+        <p>When the app is closed, nobody except the owner can see or change anything. Nothing is deleted.</p>
+        <button id="lockBtn"></button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<button class="fab" id="newBtn" hidden>＋ New move</button>
+
+<footer class="foot">Warehouse in Paphos · Created by Kyriaki Papadamou</footer>
+
+<!-- move editor -->
+<dialog id="dlg" aria-labelledby="dTitle">
+  <form method="dialog" id="moveForm" novalidate>
+    <div class="dhead">
+      <h2 id="dTitle">New move</h2>
+      <button type="button" class="ghost small" id="dClose" aria-label="Close">✕</button>
+    </div>
+    <fieldset class="types" id="dType"><legend>What happened?</legend></fieldset>
+    <div class="formgrid">
+      <label>Date<input type="date" id="dDate" required></label>
+      <label id="dWayL">Waybill number<input id="dWay" autocomplete="off"></label>
+    </div>
+    <h3>Units</h3>
+    <div id="lines"></div>
+    <button type="button" class="ghost" id="addLine">＋ Add another line</button>
+    <label>Note (optional)<input id="dNote" autocomplete="off"></label>
+    <p class="warn" id="dWarn"></p>
+    <p class="err" id="dErr" role="alert"></p>
+    <div class="dfoot">
+      <button type="button" class="ghost" id="dCancel">Cancel</button>
+      <button type="submit" class="primary big" id="dSave">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="pwDlg" aria-labelledby="pwTitle">
+  <form method="dialog" id="pwForm">
+    <h2 id="pwTitle">Change password</h2>
+    <p id="pwFor" class="muted"></p>
+    <label>New password<input id="pwNew" type="password" autocomplete="new-password" minlength="6" required></label>
+    <p class="err" id="pwErr" role="alert"></p>
+    <div class="dfoot"><button type="button" class="ghost" id="pwCancel">Cancel</button><button class="primary" type="submit">Save</button></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<datalist id="custList"></datalist>
+</body>
+</html>

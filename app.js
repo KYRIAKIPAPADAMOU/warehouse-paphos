@@ -305,6 +305,10 @@ function selectTab(t) {
   for (const x of ["stock", "moves", "admin"]) $("tab-" + x).hidden = x !== t;
 }
 document.querySelector(".tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) selectTab(b.dataset.tab); });
+// the logo / title takes you back to the start page
+function goHome() { closeMenu(); if (!$("main").hidden) selectTab("stock"); window.scrollTo({ top: 0, behavior: "smooth" }); }
+document.querySelector(".brand").addEventListener("click", goHome);
+document.querySelector(".brand").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goHome(); } });
 
 // ---------- move editor ----------
 function modelOptions(sel) {
@@ -902,7 +906,7 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
 
 // ---------- "New version" bar ----------
-const APP_VERSION = "15";
+const APP_VERSION = "16";
 async function checkVersion() {
   try {
     const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });

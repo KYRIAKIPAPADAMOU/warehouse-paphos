@@ -34,7 +34,7 @@ button:disabled { opacity: .55; cursor: default; }
 .row { display: inline-flex; gap: 8px; flex-wrap: wrap; }
 
 .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; padding-top: max(12px, env(safe-area-inset-top)); background: var(--brand); color: #fff; position: sticky; top: 0; z-index: 5; }
-.brand { display: flex; gap: 12px; align-items: center; }
+.brand { display: flex; gap: 12px; align-items: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .brand img { border-radius: 10px; }
 .top h1 { font-size: 1.25rem; margin: 0; }
 .by { margin: 0; font-size: .85rem; opacity: .85; }

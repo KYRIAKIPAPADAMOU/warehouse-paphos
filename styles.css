@@ -1,6 +1,6 @@
 :root {
   --bg: #f4f6f7; --card: #fff; --ink: #14212b; --mute: #5b6b76; --line: #d9e0e4;
-  --brand: #0f3d4f; --brand2: #155a73; --acc: #ff7a1a; --ok: #1d7a46;
+  --brand: #20357D; --brand2: #2c4597; --acc: #ED1C25; --ok: #1d7a46;
   --red: #c4141d; --redbg: #fde8e8; --blue: #1d4ed8; --bluebg: #e7eeff;
   --r: 14px; color-scheme: light;
 }
@@ -96,7 +96,7 @@ th { color: var(--mute); font-weight: 600; }
 .formgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 14px; align-items: end; }
 .formgrid .err, .formgrid button { grid-column: 1 / -1; }
 
-.fab { position: fixed; right: 18px; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 6; min-height: 60px; padding: 10px 24px; border-radius: 30px; background: var(--acc); border: 0; color: #fff; font-size: 1.15rem; box-shadow: 0 6px 20px rgba(255,122,26,.45); }
+.fab { position: fixed; right: 18px; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 6; min-height: 60px; padding: 10px 24px; border-radius: 30px; background: var(--acc); border: 0; color: #fff; font-size: 1.15rem; box-shadow: 0 6px 20px rgba(237,28,37,.4); }
 .foot { text-align: center; color: var(--mute); font-size: .85rem; padding: 18px; }
 
 dialog { border: 0; border-radius: 18px; padding: 0; width: min(720px, 96vw); max-height: 94vh; box-shadow: 0 20px 60px rgba(0,0,0,.3); }

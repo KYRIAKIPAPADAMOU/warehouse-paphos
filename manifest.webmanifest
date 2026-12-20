@@ -1,12 +1,12 @@
 {
-  "name": "Europlan's Warehouse in Paphos",
+  "name": "Europlumb's Warehouse in Paphos",
   "short_name": "EP Warehouse",
-  "description": "Stock and moves of Europlan's warehouse in Paphos. Created by Kyriaki Papadamou.",
+  "description": "Stock and moves of Europlumb's warehouse in Paphos. Created by Kyriaki Papadamou.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f4f6f7",
-  "theme_color": "#0f3d4f",
+  "theme_color": "#20357D",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },

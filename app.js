@@ -1,4 +1,4 @@
-/* Europlan's Warehouse in Paphos – created by Kyriaki Papadamou. */
+/* Europlumb's Warehouse in Paphos – created by Kyriaki Papadamou. */
 "use strict";
 (() => {
 const CFG = window.WP_CONFIG;
@@ -397,7 +397,7 @@ $("xlsBtn").onclick = async () => {
   const st = stockMap(), wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Moves");
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(models.map((m) => ({ Model: m.code, Group: m.grp, BTU: m.btu || "", "Set code": m.set_code || "", Indoor: m.indoor || "", Outdoor: m.outdoor || "", Active: m.active ? "Yes" : "No", Stock: st[m.code] || 0 }))), "Stock");
-  XLSX.writeFile(wb, `Europlan-Warehouse-Paphos-${today()}.xlsx`);
+  XLSX.writeFile(wb, `Europlumb-Warehouse-Paphos-${today()}.xlsx`);
 };
 
 // ---------- admin ----------

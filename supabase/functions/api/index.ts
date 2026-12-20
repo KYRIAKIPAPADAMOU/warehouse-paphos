@@ -1,4 +1,4 @@
-// Europlan's Warehouse in Paphos – server helper.
+// Europlumb's Warehouse in Paphos – server helper.
 // Accounts (first-time setup, add user, reset password), push keys and push notifications.
 // Runs with the project's secret key; every action checks who is calling.
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";

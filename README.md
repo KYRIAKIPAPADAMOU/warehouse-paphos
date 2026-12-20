@@ -1,6 +1,6 @@
-# Europlan's Warehouse in Paphos
+# Europlumb's Warehouse in Paphos
 
-Stock and moves of Europlan's air-conditioner warehouse in Paphos. Created by Kyriaki Papadamou.
+Stock and moves of Europlumb's air-conditioner warehouse in Paphos. Created by Kyriaki Papadamou.
 
 It works in any browser on a computer or a phone, and it can be installed like an app
 (Android/Chrome: **Install**; iPhone: **Share → Add to Home Screen**).

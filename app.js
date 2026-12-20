@@ -1,4 +1,4 @@
-/* Warehouse in Paphos – created by Kyriaki Papadamou. */
+/* Europlan's Warehouse in Paphos – created by Kyriaki Papadamou. */
 "use strict";
 (() => {
 const CFG = window.WP_CONFIG;
@@ -59,7 +59,11 @@ function stockMap() {
   for (const m of moves) { const sg = TYPES[m.type]?.s || 0; for (const it of m.move_items || []) s[it.model] = (s[it.model] || 0) + sg * it.qty; }
   return s;
 }
-function show(id) { for (const s of ["login", "setup", "closed", "main"]) $(s).hidden = s !== id; $("newBtn").hidden = id !== "main"; }
+const DEF_PERMS = { types: Object.keys(TYPES), edit_own: true, edit_all: false, excel: true, notify_moves: true, notify_low: true };
+const permsOf = (p) => ({ ...DEF_PERMS, ...(p?.perms || {}) });
+const can = (k) => me && (me.role === "admin" || permsOf(me)[k] === true);
+const myTypes = () => me?.role === "admin" ? Object.keys(TYPES) : permsOf(me).types.filter((t) => TYPES[t]);
+function show(id) { for (const s of ["login", "setup", "closed", "main"]) $(s).hidden = s !== id; $("newBtn").hidden = id !== "main" || !myTypes().length; $("xlsBtn").hidden = !can("excel"); }
 
 // ---------- start ----------
 async function start() {
@@ -174,6 +178,7 @@ $("newSeen").onclick = async () => {
   if (!error) { me.seen_at = now; renderNew(); renderMoves(); }
 };
 
+function outTotal(code) { let n = 0; for (const m of moves) if (m.type === "out") for (const i of m.move_items) if (i.model === code) n += i.qty; return n; }
 function renderStock() {
   const st = stockMap(), old = $("showOld").checked;
   let h = "", g = null;
@@ -185,7 +190,7 @@ function renderStock() {
     const label = m.part_of ? (m.part === "in" ? "Indoor unit only" : "Outdoor unit only") : (m.btu ? m.btu.toLocaleString("en-GB") + " BTU" : "");
     h += `<div class="cell${isLow ? " low" : ""}${m.active ? "" : " old"}">
       <div class="code">${esc(m.code)}</div><div class="btu">${esc(label)}</div>
-      <div class="qty">${q} <small>units</small></div>
+      <div class="qty">${q} <small>units</small></div>${!m.active ? `<div class="btu">No longer stocked · delivered in total: ${outTotal(m.code)}</div>` : ""}
       ${isLow ? `<span class="flag">${q === 0 ? "None left" : q < 0 ? "Below zero – please check" : "Only " + q + " left"}</span>` : ""}
       ${codes ? `<div class="codes">${esc(codes)}</div>` : ""}</div>`;
   }
@@ -199,7 +204,7 @@ function renderTypeFilter() {
   $("fType").value = v;
 }
 
-function canEdit(m) { return me.role === "admin" || (m.created_by === me.id && !settings.locked); }
+function canEdit(m) { return me.role === "admin" || (!settings.locked && (can("edit_all") || (m.created_by === me.id && can("edit_own")))); }
 function lineCust(m, it) { return it.customer || m.customer || ""; }
 
 function filtered() {
@@ -284,7 +289,10 @@ function setType(t) {
   document.querySelectorAll("#lines .line").forEach((l) => { l.classList.toggle("nocust", !TYPES[t].cust); l.querySelector(".cust").hidden = !TYPES[t].cust; l.querySelector(".qlbl").firstChild.textContent = t === "adj" ? "± Qty" : "Qty"; });
   checkStock();
 }
-$("dType").innerHTML = '<legend>What happened?</legend>' + Object.entries(TYPES).map(([k, o]) => `<button type="button" data-type="${k}" aria-pressed="false">${o.long}</button>`).join("");
+function buildTypes(extra) {
+  const allowed = new Set(myTypes()); if (extra) allowed.add(extra);
+  $("dType").innerHTML = '<legend>What happened?</legend>' + Object.entries(TYPES).filter(([k]) => allowed.has(k)).map(([k, o]) => `<button type="button" data-type="${k}" aria-pressed="false">${o.long}</button>`).join("");
+}
 $("dType").addEventListener("click", (e) => { const b = e.target.closest("[data-type]"); if (b) setType(b.dataset.type); });
 
 function addLine(it = {}) {
@@ -331,7 +339,7 @@ function checkStock() {
 function openMove(m = null, type = "out") {
   editing = m; $("dErr").textContent = ""; $("lines").innerHTML = "";
   $("dTitle").textContent = m ? "Edit move" : "New move";
-  draftType = m ? m.type : type; setType(draftType);
+  buildTypes(m?.type); draftType = m ? m.type : (myTypes().includes(type) ? type : myTypes()[0]); setType(draftType);
   $("dDate").value = m ? m.date : today();
   $("dWay").value = m ? m.waybill : "";
   $("dNote").value = m ? m.note : "";
@@ -389,15 +397,15 @@ $("xlsBtn").onclick = async () => {
   const st = stockMap(), wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Moves");
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(models.map((m) => ({ Model: m.code, Group: m.grp, BTU: m.btu || "", "Set code": m.set_code || "", Indoor: m.indoor || "", Outdoor: m.outdoor || "", Active: m.active ? "Yes" : "No", Stock: st[m.code] || 0 }))), "Stock");
-  XLSX.writeFile(wb, `Warehouse-Paphos-${today()}.xlsx`);
+  XLSX.writeFile(wb, `Europlan-Warehouse-Paphos-${today()}.xlsx`);
 };
 
 // ---------- admin ----------
 function renderAdmin() {
   $("peopleList").innerHTML = `<div class="tscroll"><table><thead><tr><th>Name</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>${people.map((p) => `
-    <tr><td><b>${esc(p.display_name)}</b>${p.id === me.id ? " (you)" : ""}<div class="muted" data-login="${p.id}"></div></td>
+    <tr><td><b>${esc(p.display_name)}</b>${p.id === me.id ? " (you)" : ""}<div class="muted" data-login="${p.id}"></div><div class="muted">${esc(permSummary(p))}</div></td>
     <td>${p.role === "admin" ? "Owner" : "Staff"}</td><td>${p.active ? "Active" : "<b style='color:var(--red)'>Switched off</b>"}</td>
-    <td class="row">${p.id === me.id ? "" : `<button class="small ghost" data-pw="${p.id}">New password</button><button class="small ${p.active ? "red" : ""}" data-act="${p.id}">${p.active ? "Switch off" : "Switch on"}</button>`}</td></tr>`).join("")}</tbody></table></div>`;
+    <td class="row"><button class="small ghost" data-perm="${p.id}">${p.role === "admin" ? "Notifications" : "What can they do?"}</button>${p.id === me.id ? "" : `<button class="small ghost" data-pw="${p.id}">New password</button><button class="small ${p.active ? "red" : ""}" data-act="${p.id}">${p.active ? "Switch off" : "Switch on"}</button>`}</td></tr>`).join("")}</tbody></table></div>`;
   api("list_logins").then((r) => { for (const u of r.users) { const el = document.querySelector(`[data-login="${u.id}"]`); if (el) el.textContent = "signs in as: " + u.login + (u.last_sign_in_at ? " · last: " + fmtDT(u.last_sign_in_at) : " · never signed in"); } }).catch(() => {});
   $("lowN").value = low();
   $("lockBtn").textContent = settings.locked ? "🔓 Open the app again" : "🔒 Close the app for everyone else";
@@ -407,7 +415,8 @@ function renderAdmin() {
     <td><label class="check" style="margin:0"><input type="checkbox" data-mact="${esc(m.code)}"${m.active ? " checked" : ""}> ${m.active ? "Yes" : "No"}</label></td></tr>`).join("")}</tbody></table></div>`;
 }
 $("peopleList").addEventListener("click", async (e) => {
-  const a = e.target.closest("[data-act]"), pw = e.target.closest("[data-pw]");
+  const a = e.target.closest("[data-act]"), pw = e.target.closest("[data-pw]"), pm = e.target.closest("[data-perm]");
+  if (pm) openPerm(people.find((x) => x.id === pm.dataset.perm));
   if (a) {
     const p = people.find((x) => x.id === a.dataset.act);
     if (p.active && !confirm(`Switch off ${p.display_name}? They will not be able to use the app. Their moves stay.`)) return;
@@ -423,7 +432,9 @@ $("addUser").addEventListener("submit", async (e) => {
   try {
     await api("create_user", { display_name: $("uName").value, username: $("uUser").value, password: $("uPw").value, role: $("uRole").value });
     toast(`${$("uName").value} can now sign in with user name “${$("uUser").value.trim().toLowerCase()}”.`, 6000);
+    const nm = $("uName").value.trim();
     e.target.reset(); await loadAll(); selectTab("admin");
+    const np = people.find((x) => x.display_name === nm); if (np) openPerm(np);
   } catch (err) { $("uErr").textContent = err.message; }
   btn.disabled = false;
 });
@@ -455,6 +466,36 @@ $("addModel").addEventListener("submit", async (e) => {
   const { error } = await sb.from("models").insert(row);
   if (error) return ($("mErr").textContent = "Could not add: " + error.message);
   e.target.reset(); await loadAll(); selectTab("admin"); toast(`${code} added.`);
+});
+
+// ---------- permissions ----------
+function permSummary(p) {
+  if (p.role === "admin") return "Owner: can do everything";
+  const x = permsOf(p), t = x.types.filter((k) => TYPES[k]);
+  const parts = [t.length ? "Enters: " + t.map((k) => TYPES[k].l).join(", ") : "Only looks (cannot enter moves)"];
+  parts.push(x.edit_all ? "changes everyone's moves" : x.edit_own ? "changes own moves" : "cannot change moves");
+  if (!x.excel) parts.push("no Excel");
+  return parts.join(" · ");
+}
+let permTarget = null;
+function openPerm(p) {
+  permTarget = p; const x = permsOf(p), isOwner = p.role === "admin";
+  $("permTitle").textContent = isOwner ? `Notifications for ${p.display_name}` : `What can ${p.display_name} do?`;
+  $("permForm").querySelectorAll("[data-t]").forEach((c) => { c.checked = x.types.includes(c.dataset.t); });
+  $("permForm").querySelectorAll("[data-k]").forEach((c) => { c.checked = !!x[c.dataset.k]; });
+  $("permForm").querySelectorAll("fieldset").forEach((f, i) => { f.hidden = isOwner && i < 2; });
+  $("permForm").querySelector(".hint").hidden = isOwner;
+  $("permErr").textContent = ""; $("permDlg").showModal();
+}
+$("permCancel").onclick = () => $("permDlg").close();
+$("permForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const x = { ...permsOf(permTarget), types: [...$("permForm").querySelectorAll("[data-t]")].filter((c) => c.checked).map((c) => c.dataset.t) };
+  $("permForm").querySelectorAll("[data-k]").forEach((c) => { x[c.dataset.k] = c.checked; });
+  const { error } = await sb.from("profiles").update({ perms: x }).eq("id", permTarget.id);
+  if (error) return ($("permErr").textContent = "Could not save: " + error.message);
+  permTarget.perms = x; if (permTarget.id === me.id) me.perms = x;
+  $("permDlg").close(); renderAdmin(); toast("Saved.");
 });
 
 // ---------- passwords ----------

@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Warehouse in Paphos</title>
-<meta name="description" content="Stock and moves of the Paphos warehouse. Created by Kyriaki Papadamou.">
+<title>Europlan's Warehouse in Paphos</title>
+<meta name="description" content="Stock and moves of Europlan's warehouse in Paphos. Created by Kyriaki Papadamou.">
 <meta name="theme-color" content="#0f3d4f">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/favicon.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Warehouse">
+<meta name="apple-mobile-web-app-title" content="EP Warehouse">
 <link rel="stylesheet" href="styles.css">
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
@@ -22,7 +22,7 @@
   <div class="brand">
     <img src="icons/icon-192.png" alt="" width="44" height="44">
     <div>
-      <h1>Warehouse in Paphos</h1>
+      <h1>Europlan's Warehouse in Paphos</h1>
       <p class="by">Created by Kyriaki Papadamou</p>
     </div>
   </div>
@@ -87,7 +87,7 @@
 
     <div id="tab-stock" class="tab">
       <div class="grid" id="stockGrid"></div>
-      <label class="check"><input type="checkbox" id="showOld"> Show old models too</label>
+      <label class="check"><input type="checkbox" id="showOld"> Show the old models too (2018–2023, no longer in stock)</label>
     </div>
 
     <div id="tab-moves" class="tab" hidden>
@@ -147,7 +147,7 @@
 
 <button class="fab" id="newBtn" hidden>＋ New move</button>
 
-<footer class="foot">Warehouse in Paphos · Created by Kyriaki Papadamou</footer>
+<footer class="foot">Europlan's Warehouse in Paphos · Created by Kyriaki Papadamou</footer>
 
 <!-- move editor -->
 <dialog id="dlg" aria-labelledby="dTitle">
@@ -181,6 +181,31 @@
     <label>New password<input id="pwNew" type="password" autocomplete="new-password" minlength="6" required></label>
     <p class="err" id="pwErr" role="alert"></p>
     <div class="dfoot"><button type="button" class="ghost" id="pwCancel">Cancel</button><button class="primary" type="submit">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="permDlg" aria-labelledby="permTitle">
+  <form method="dialog" id="permForm">
+    <h2 id="permTitle">What can this person do?</h2>
+    <fieldset class="perms"><legend>Can enter these moves</legend>
+      <label class="check"><input type="checkbox" data-t="out"> Delivery to customer</label>
+      <label class="check"><input type="checkbox" data-t="in"> Received from supplier</label>
+      <label class="check"><input type="checkbox" data-t="ret"> Return from customer</label>
+      <label class="check"><input type="checkbox" data-t="back"> Back to supplier</label>
+      <label class="check"><input type="checkbox" data-t="adj"> Stock correction</label>
+    </fieldset>
+    <fieldset class="perms"><legend>Changes</legend>
+      <label class="check"><input type="checkbox" data-k="edit_own"> Can change or delete their own moves</label>
+      <label class="check"><input type="checkbox" data-k="edit_all"> Can change or delete everyone's moves</label>
+      <label class="check"><input type="checkbox" data-k="excel"> Can download Excel</label>
+    </fieldset>
+    <fieldset class="perms"><legend>Notifications</legend>
+      <label class="check"><input type="checkbox" data-k="notify_moves"> Is told about new moves from others</label>
+      <label class="check"><input type="checkbox" data-k="notify_low"> Is told when stock is low</label>
+    </fieldset>
+    <p class="hint">With no move ticked, the person can only look at the stock and the moves.</p>
+    <p class="err" id="permErr" role="alert"></p>
+    <div class="dfoot"><button type="button" class="ghost" id="permCancel">Cancel</button><button class="primary" type="submit">Save</button></div>
   </form>
 </dialog>
 

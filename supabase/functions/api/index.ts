@@ -1,4 +1,4 @@
-// Warehouse in Paphos – server helper.
+// Europlan's Warehouse in Paphos – server helper.
 // Accounts (first-time setup, add user, reset password), push keys and push notifications.
 // Runs with the project's secret key; every action checks who is calling.
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
@@ -104,10 +104,11 @@ const TYPE_TEXT: Record<string, string> = { out: "Delivery", in: "Received", ret
 
 async function notify(me: { id: string; display_name: string; role: string }, moveId: string, isEdit: boolean) {
   const { data: mv } = await admin.from("moves").select("*, move_items(model, qty, customer)").eq("id", moveId).maybeSingle();
-  if (!mv || (mv.created_by !== me.id && me.role !== "admin")) return { sent: 0 };
-  const { data: people } = await admin.from("profiles").select("id").eq("active", true);
-  const others = (people ?? []).map((p) => p.id).filter((id) => id !== me.id);
-  const everyone = (people ?? []).map((p) => p.id);
+  if (!mv || (mv.created_by !== me.id && mv.edited_by !== me.id && me.role !== "admin")) return { sent: 0 };
+  const { data: people } = await admin.from("profiles").select("id, role, perms").eq("active", true);
+  const wants = (p: { perms: Record<string, unknown> }, k: string) => p.perms?.[k] !== false;
+  const others = (people ?? []).filter((p) => p.id !== me.id && wants(p, "notify_moves")).map((p) => p.id);
+  const everyone = (people ?? []).filter((p) => wants(p, "notify_low")).map((p) => p.id);
   const items = (mv.move_items ?? []) as { model: string; qty: number; customer: string }[];
   const what = items.map((i) => `${i.model} ×${Math.abs(i.qty)}`).join(", ");
   let sent = await pushTo(others, {

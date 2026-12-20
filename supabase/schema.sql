@@ -1,5 +1,5 @@
 -- Warehouse in Paphos – database schema (Supabase / Postgres).
--- Already applied to the live project. Kept here as the record of how the database is built.
+-- Already applied to the live project (see also supabase/permissions.sql). Kept here as the record of how the database is built.
 
 
 create schema if not exists private;

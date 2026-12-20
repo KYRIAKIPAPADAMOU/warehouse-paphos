@@ -1,5 +1,5 @@
 // Warehouse in Paphos – service worker: offline shell + push notifications.
-const CACHE = "wp-v1";
+const CACHE = "wp-v2";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "config.js", "manifest.webmanifest", "icons/icon-192.png", "icons/favicon.png"];
 
 self.addEventListener("install", (e) => {
@@ -22,9 +22,9 @@ self.addEventListener("fetch", (e) => {
 
 self.addEventListener("push", (e) => {
   let d = {};
-  try { d = e.data ? e.data.json() : {}; } catch { d = { title: "Warehouse in Paphos", body: e.data && e.data.text() }; }
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: "Europlan's Warehouse in Paphos", body: e.data && e.data.text() }; }
   e.waitUntil((async () => {
-    let title = d.title || "Warehouse in Paphos";
+    let title = d.title || "Europlan's Warehouse in Paphos";
     let body = d.body || "";
     let count = 1;
     if (d.kind === "move" && !d.edit) {

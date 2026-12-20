@@ -1,6 +1,6 @@
-# Warehouse in Paphos
+# Europlan's Warehouse in Paphos
 
-Stock and moves of the Paphos air-conditioner warehouse. Created by Kyriaki Papadamou.
+Stock and moves of Europlan's air-conditioner warehouse in Paphos. Created by Kyriaki Papadamou.
 
 It works in any browser on a computer or a phone, and it can be installed like an app
 (Android/Chrome: **Install**; iPhone: **Share → Add to Home Screen**).
@@ -14,6 +14,8 @@ It works in any browser on a computer or a phone, and it can be installed like a
 - **Notifications**: when someone adds a move, the others get a notification ("3 new moves from Agapios"),
   and everybody is told when stock is low.
 - **Excel**: download all moves and the stock as an Excel file.
+- **Permissions per person**: the owner chooses which moves each person may enter, whether they may change moves,
+  download Excel, and which notifications they get.
 - **Owner settings** (Kyriaki only): add people, give a new password, switch a person off,
   add models, change the low-stock number, and close the app for everyone else.
 
@@ -22,6 +24,7 @@ It works in any browser on a computer or a phone, and it can be installed like a
 - Front end: plain HTML/CSS/JavaScript in this repository, served by GitHub Pages.
 - Data and sign-in: a Supabase project (Postgres with row-level security).
   - `supabase/schema.sql` – tables, access rules and the `save_move` function.
+  - `supabase/permissions.sql` – per-person permissions.
   - `supabase/seed_models.sql` – the model list.
   - `supabase/functions/api` – server helper for accounts and push notifications.
 - The move history is stored only in the database, never in this repository.

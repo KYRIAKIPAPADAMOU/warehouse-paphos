@@ -1,7 +1,7 @@
 {
-  "name": "Warehouse in Paphos",
-  "short_name": "Warehouse",
-  "description": "Stock and moves of the Paphos warehouse. Created by Kyriaki Papadamou.",
+  "name": "Europlan's Warehouse in Paphos",
+  "short_name": "EP Warehouse",
+  "description": "Stock and moves of Europlan's warehouse in Paphos. Created by Kyriaki Papadamou.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -31,6 +31,11 @@ let shown = 60;
 let editing = null;      // move being edited
 let draftType = "out";
 let busy = false;
+let eans = {};           // EAN barcode -> { model, part, code }
+let scanned = [];        // unit labels scanned into the open move
+let scanDirty = false;   // scanned list changed in this dialog
+let via = "manual";      // how the open move was filled in: manual / file / scan
+let reading = null;      // AbortController of a reading in progress
 
 // ---------- helpers ----------
 function toast(msg, ms = 3500) {
@@ -63,7 +68,7 @@ const DEF_PERMS = { types: Object.keys(TYPES), edit_own: true, edit_all: false, 
 const permsOf = (p) => ({ ...DEF_PERMS, ...(p?.perms || {}) });
 const can = (k) => me && (me.role === "admin" || permsOf(me)[k] === true);
 const myTypes = () => me?.role === "admin" ? Object.keys(TYPES) : permsOf(me).types.filter((t) => TYPES[t]);
-function show(id) { for (const s of ["login", "setup", "closed", "main"]) $(s).hidden = s !== id; $("newBtn").hidden = id !== "main" || !myTypes().length; $("xlsBtn").hidden = !can("excel"); }
+function show(id) { for (const s of ["login", "setup", "closed", "main"]) $(s).hidden = s !== id; $("hero").hidden = id !== "main" || !myTypes().length; $("xlsBtn").hidden = !can("excel"); }
 
 // ---------- start ----------
 async function start() {
@@ -109,14 +114,16 @@ $("setupForm").addEventListener("submit", async (e) => {
 });
 
 async function loadAll() {
-  const [st, md, pp] = await Promise.all([
+  const [st, md, pp, ea] = await Promise.all([
     sb.from("settings").select("*").eq("id", 1).maybeSingle(),
     sb.from("models").select("*").order("sort"),
     sb.from("profiles").select("*").order("created_at"),
+    sb.from("eans").select("*"),
   ]);
   if (st.data) settings = st.data;
   people = pp.data || [];
-  if (settings.locked && me.role !== "admin") { show("closed"); $("newBtn").hidden = true; return; }
+  eans = {}; for (const e of ea.data || []) eans[e.ean] = e;
+  if (settings.locked && me.role !== "admin") { show("closed"); $("hero").hidden = true; return; }
   models = md.data || [];
   await loadMoves();
   show("main");
@@ -258,10 +265,13 @@ $("moveList").addEventListener("click", async (e) => {
   }
 });
 
-function renderCustomers() {
+function knownCustomers() {
   const set = new Set();
-  for (const m of moves) { if (m.customer) set.add(m.customer.trim()); for (const i of m.move_items) if (i.customer) set.add(i.customer.trim()); }
-  $("custList").innerHTML = [...set].sort((a, b) => a.localeCompare(b)).map((c) => `<option value="${esc(c)}">`).join("");
+  for (const m of moves) { for (const c of (m.customer || "").split(",")) if (c.trim()) set.add(c.trim()); for (const i of m.move_items) if (i.customer) set.add(i.customer.trim()); }
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+function renderCustomers() {
+  $("custList").innerHTML = knownCustomers().map((c) => `<option value="${esc(c)}">`).join("");
 }
 
 // ---------- tabs ----------
@@ -336,8 +346,11 @@ function checkStock() {
   $("dWarn").textContent = warn.length ? `Careful: there are not enough ${[...new Set(warn)].join(", ")} in stock. You can still save if you are sure.` : "";
 }
 
-function openMove(m = null, type = "out") {
+function openMove(m = null, type = "out", quiet = false) {
   editing = m; $("dErr").textContent = ""; $("lines").innerHTML = "";
+  aiReset(); via = m?.via || "manual"; scanDirty = false;
+  scanned = m ? (m.serials || []).map((x) => ({ serial: x.serial, k: x.k, ean: x.ean, code: x.code, model: x.model || "", part: x.part || "" })) : [];
+  renderScan();
   $("dTitle").textContent = m ? "Edit move" : "New move";
   buildTypes(m?.type); draftType = m ? m.type : (myTypes().includes(type) ? type : myTypes()[0]); setType(draftType);
   $("dDate").value = m ? m.date : today();
@@ -346,11 +359,11 @@ function openMove(m = null, type = "out") {
   if (m) for (const i of m.move_items) addLine({ model: i.model, qty: i.qty, customer: lineCust(m, i) });
   else addLine();
   checkStock();
-  $("dlg").showModal();
-  if (!m) $("lines").querySelector("select").focus();
+  if (!$("dlg").open) $("dlg").showModal();
+  if (!m && !quiet) $("lines").querySelector("select").focus();
 }
-$("newBtn").onclick = () => openMove();
-$("dClose").onclick = $("dCancel").onclick = () => $("dlg").close();
+$("newBtn").onclick = () => { queue = []; openMove(); };
+$("dClose").onclick = $("dCancel").onclick = () => { reading?.abort(); $("dlg").close(); };
 
 $("moveForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -358,6 +371,8 @@ $("moveForm").addEventListener("submit", async (e) => {
   $("dErr").textContent = "";
   const T = TYPES[draftType];
   const ls = readLines().filter((l) => l.model || l.customer);
+  if (reading) return ($("dErr").textContent = "Please wait until the reading is finished, or press Stop.");
+  if (scanned.some((x) => !x.model)) return ($("dErr").textContent = "Please choose what each scanned label is (in the scanned list).");
   if (!$("dDate").value) return ($("dErr").textContent = "Please pick the date.");
   if (!ls.length) return ($("dErr").textContent = "Please choose at least one model.");
   for (const [n, l] of ls.entries()) {
@@ -369,21 +384,290 @@ $("moveForm").addEventListener("submit", async (e) => {
   const keepSerials = editing && editing.serials?.length;
   const p = {
     type: draftType, date: $("dDate").value, waybill: $("dWay").value.trim(), note: $("dNote").value.trim(),
-    customer: T.cust ? custs.join(", ") : "", project: editing?.project || "", via: editing?.via || "manual",
+    customer: T.cust ? custs.join(", ") : "", project: editing?.project || "", via,
     items: ls.map((l) => ({ model: l.model, qty: draftType === "adj" ? l.qty : Math.abs(l.qty), customer: T.cust ? l.customer : "" })),
   };
-  if (!keepSerials) p.serials = [];
+  if (scanDirty || !keepSerials) p.serials = scanned.map((x) => ({ serial: x.serial || "", k: x.k || "", ean: x.ean || "", code: x.code || "", model: x.model, part: x.part }));
   busy = true; $("dSave").disabled = true;
   const { data: id, error } = await sb.rpc("save_move", { p, p_id: editing ? editing.id : null });
   busy = false; $("dSave").disabled = false;
   if (error) return ($("dErr").textContent = "Could not save: " + (/not allowed/.test(error.message) ? "you cannot change this move." : error.message));
   const wasEdit = !!editing;
+  for (const x of scanned) if (x.ean && x.learn && !eans[x.ean]) { eans[x.ean] = { ean: x.ean, model: x.model, part: x.part, code: x.code || "" }; sb.from("eans").insert({ ean: x.ean, model: x.model, part: x.part, code: x.code || "" }).then(() => {}); }
   $("dlg").close();
   api("notify", { move_id: id, edit: wasEdit }).catch(() => {});
   await loadMoves(); renderAll();
   toast(wasEdit ? "Changes saved." : "Saved. The others will be told.");
 });
-$("dlg").addEventListener("close", () => { editing = null; });
+$("dlg").addEventListener("close", () => { editing = null; reading?.abort(); reading = null; if (queue.length) setTimeout(nextInQueue, 50); });
+
+// ---------- reading waybills and unit labels ----------
+const norm = (c) => String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const btuTxt = (b) => b ? (b / 1000) + "k BTU" : "";
+let queue = [], qTotal = 0;
+
+function aiReset() { $("aiBox").hidden = true; $("aiBox").innerHTML = ""; $("aiBox").className = "ai"; }
+function aiBusy(title, sub) {
+  const box = $("aiBox"); box.hidden = false; box.className = "ai";
+  box.innerHTML = `<h3><span class="spin" aria-hidden="true"></span>${esc(title)}</h3><p class="muted" style="margin:0">${esc(sub)}</p><button type="button" class="small ghost" id="aiStop" style="margin-top:8px">Stop</button>`;
+  $("aiStop").onclick = () => reading?.abort();
+}
+function aiShow(kind, title, list, okText, fileUrl, isPdf) {
+  const box = $("aiBox"); box.hidden = false; box.className = "ai " + kind;
+  box.innerHTML = `<h3>${esc(title)}</h3>${okText ? `<p style="margin:0">${esc(okText)}</p>` : ""}${list.length ? `<ul>${list.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}` +
+    (fileUrl ? (isPdf ? `<p style="margin:6px 0 0"><a href="${esc(fileUrl)}" target="_blank" rel="noopener">Open the waybill to compare</a></p>` : `<details${kind === "warn" ? " open" : ""}><summary>See the waybill</summary><img alt="The waybill that was read" src="${esc(fileUrl)}"></details>`) : "");
+  if (queue.length) {
+    box.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:8px 0 0">After you save, the next waybill opens (${queue.length} more). “Cancel” skips this one. <button type="button" class="small ghost" id="qStop">Stop the rest</button></p>`);
+    $("qStop").onclick = () => { queue = []; $("qStop").parentNode.remove(); };
+  }
+}
+
+function fileToB64(blob) {
+  return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = no; r.readAsDataURL(blob); });
+}
+async function shrink(f, max = 2000) {
+  const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.();
+  return await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85));
+}
+const isPdfFile = (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name || "");
+async function prepare(f, max) {
+  if (isPdfFile(f)) { if (f.size > 9e6) throw new Error("This PDF is too big (over 9 MB)."); return { type: "application/pdf", data: await fileToB64(f) }; }
+  let small;
+  try { small = await shrink(f, max); } catch { throw new Error("This file cannot be opened. Use a photo (JPG/PNG) or a PDF."); }
+  return { type: "image/jpeg", data: await fileToB64(small) };
+}
+async function callReader(kind, files, signal) {
+  const { data: { session } } = await sb.auth.getSession();
+  const r = await fetch(CFG.url + "/functions/v1/reader", {
+    method: "POST", signal,
+    headers: { "content-type": "application/json", apikey: CFG.key, ...(session ? { authorization: "Bearer " + session.access_token } : {}) },
+    body: JSON.stringify({ kind, files, today: today() }),
+  });
+  let j = {}; try { j = await r.json(); } catch { /* */ }
+  if (!r.ok || !j.result) throw new Error(j.error || "Could not read it. Try again, or fill in the form by hand.");
+  return j.result;
+}
+
+// ----- waybills -----
+function startQueue(fs) {
+  fs = [...fs].filter(Boolean); if (!fs.length) return;
+  if (!myTypes().length) return;
+  queue = fs; qTotal = fs.length; nextInQueue();
+}
+function nextInQueue() { const f = queue.shift(); if (!f) { qTotal = 0; return; } readWaybill(f); }
+$("wbBtn").onclick = () => { $("wbIn").value = ""; $("wbIn").click(); };
+$("wbIn").onchange = () => startQueue($("wbIn").files || []);
+{
+  const h = $("hero");
+  h.addEventListener("dragover", (e) => { e.preventDefault(); h.classList.add("drag"); });
+  h.addEventListener("dragleave", () => h.classList.remove("drag"));
+  h.addEventListener("drop", (e) => { e.preventDefault(); h.classList.remove("drag"); startQueue(e.dataTransfer?.files || []); });
+}
+
+async function readWaybill(f) {
+  openMove(null, "out", true);
+  via = "file";
+  if (qTotal > 1) $("dTitle").textContent = `Waybill ${qTotal - queue.length} of ${qTotal}`;
+  aiBusy(`Reading “${f.name || "waybill"}”…`, "This usually takes 10–40 seconds. You can wait here.");
+  const ctl = new AbortController(); reading = ctl;
+  const url = URL.createObjectURL(f), pdf = isPdfFile(f);
+  try {
+    const file = await prepare(f, 2000);
+    const r = await callReader("waybill", [file], ctl.signal);
+    if (ctl.signal.aborted) { if (reading === ctl) reading = null; return; }
+    if (reading === ctl) reading = null;
+    applyWaybill(r, url, pdf);
+  } catch (e) {
+    if (reading === ctl) reading = null;
+    if (!$("dlg").open) return;
+    if (ctl.signal.aborted) return aiShow("warn", "Reading stopped.", ["Please fill in the form by hand."], "", url, pdf);
+    aiShow("warn", "Could not read this waybill", [e.message, "Please fill in the form by hand."], "", url, pdf);
+  }
+}
+
+function matchCustomer(name, known) {
+  if (typeof name !== "string" || !name.trim()) return "";
+  const u = name.trim().toUpperCase();
+  return known.find((k) => k.toUpperCase() === u) || "";
+}
+function applyWaybill(r, url, pdf) {
+  const issues = [], codes = new Set(models.map((m) => m.code)), known = knownCustomers();
+  if (!r || typeof r !== "object") return aiShow("warn", "Could not understand the document", ["Please fill in the form by hand."], "", url, pdf);
+  const allowed = myTypes();
+  let t = ["out", "in", "ret", "back"].includes(r.type) ? r.type : "";
+  if (!t) { issues.push("It is not clear if this is a delivery or a receipt. Please choose “What happened?”."); t = allowed.includes("out") ? "out" : allowed[0]; }
+  else if (!allowed.includes(t)) { issues.push(`This looks like “${TYPES[t].long}”, which you cannot enter. Please check.`); t = allowed[0]; }
+  setType(t);
+  const d = typeof r.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : "";
+  if (!d) issues.push("The date could not be read. Please enter it.");
+  else { const days = (new Date(d) - new Date(today())) / 864e5; if (days > 2 || days < -400) issues.push(`The date ${fmtD(d)} looks wrong. Please check it.`); }
+  $("dDate").value = d || today();
+  const w = String(r.waybill ?? "").replace(/[^0-9A-Za-z/-]/g, "");
+  $("dWay").value = w;
+  if (!w && t === "out") issues.push("The waybill number could not be read.");
+  const dup = w && moves.find((m) => m.waybill === w && m.type === t);
+  if (dup) issues.push(`CAREFUL: waybill ${w} is already entered (${fmtD(dup.date)}, ${dup.customer || whoOf(dup)}). You probably do not need it again.`);
+
+  let head = matchCustomer(r.customer, known) || matchCustomer(r.customer_written, known);
+  if (TYPES[t].cust) {
+    if (!head && r.customer_written) { head = String(r.customer_written).trim().toUpperCase(); issues.push(`Customer “${head}” is new (not in the list). Check the spelling, or keep it as a new customer.`); }
+    else if (head && r.customer_written && !new RegExp(head.split(/\s+/)[0].replace(/[^\w]/g, ""), "i").test(r.customer_written)) issues.push(`Customer: it says “${r.customer_written}” and I matched it to ${head}. Please check.`);
+    else if (!head) issues.push("The customer could not be read.");
+  }
+
+  const lines = [];
+  let bracketCust = false;
+  for (const it of Array.isArray(r.items) ? r.items : []) {
+    const m = typeof it?.model === "string" ? it.model.trim() : "";
+    const q = Number(it?.qty);
+    if (!codes.has(m)) { issues.push(`The line “${it?.text || "?"}” does not match a known model${it?.btu ? " (" + it.btu + " BTU)" : ""}. Add it by hand.`); continue; }
+    let c = head;
+    if (TYPES[t].cust && (it.line_customer || it.line_customer_written)) {
+      const lc = matchCustomer(it.line_customer, known) || matchCustomer(it.line_customer_written, known);
+      c = lc || String(it.line_customer_written).trim().toUpperCase();
+      bracketCust = true;
+      if (!lc) issues.push(`Line “${it.text}”: customer “${c}” is new. Check it, or change it to ${head || "the right customer"}.`);
+    }
+    if (!Number.isInteger(q) || q < 1) { issues.push(`The quantity in “${it?.text || m}” could not be read. Please check it.`); lines.push({ model: m, qty: 1, customer: c }); continue; }
+    const same = lines.find((x) => x.model === m && x.customer === c);
+    if (same) same.qty += q; else lines.push({ model: m, qty: q, customer: c });
+  }
+  if (!lines.length) issues.push("No air-conditioner units were found on the document.");
+  $("lines").innerHTML = "";
+  if (lines.length) for (const l of lines) addLine({ model: l.model, qty: l.qty, customer: TYPES[t].cust ? l.customer : "" });
+  else addLine({ customer: TYPES[t].cust ? head : "" });
+  const notes = [];
+  if (r.project) notes.push("Project: " + r.project);
+  if (bracketCust && head) notes.push("Waybill to: " + head);
+  if (Array.isArray(r.ignored) && r.ignored.length) notes.push("Other items: " + r.ignored.join("; "));
+  $("dNote").value = notes.join(" · ");
+  if (r.other_waybill_visible) issues.push("Another waybill is partly visible in the picture. Only the front one was read.");
+  for (const p of Array.isArray(r.problems) ? r.problems : []) if (typeof p === "string" && p.trim()) issues.push(p.trim());
+  if (r.confident === false && !issues.length) issues.push("The reading is not sure about everything. Please check all the fields.");
+  checkStock();
+  if (issues.length) aiShow("warn", "Please check: some points need you", issues, "Correct or fill in what is needed. Nothing is saved until you press “Save”.", url, pdf);
+  else aiShow("ok", "Read it ✓", [], "Compare with the waybill and press “Save”.", url, pdf);
+}
+
+// ----- unit labels -----
+function byCode(code) {
+  const c = norm(code); if (c.length < 6) return null;
+  for (const m of models) { if (norm(m.indoor) === c) return { model: m.code, part: "in" }; if (norm(m.outdoor) === c) return { model: m.code, part: "out" }; }
+  return null;
+}
+function partChoices() {
+  const o = [];
+  for (const m of models.filter((m) => m.active && !m.part_of)) {
+    o.push([m.code + "|in", `${m.code} ${btuTxt(m.btu)} · indoor${m.indoor ? " (" + m.indoor + ")" : ""}`]);
+    o.push([m.code + "|out", `${m.code} ${btuTxt(m.btu)} · outdoor${m.outdoor ? " (" + m.outdoor + ")" : ""}`]);
+  }
+  return o;
+}
+function soldSerials() {
+  const st = {};
+  const list = [...moves].sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at));
+  for (const m of list) {
+    if (editing && m.id === editing.id) continue;
+    for (const x of m.serials || []) {
+      const k = norm(x.serial); if (!k) continue;
+      if (m.type === "out" || m.type === "back") st[k] = m; else if (m.type === "ret" || m.type === "in") delete st[k];
+    }
+  }
+  return st;
+}
+function renderScan() {
+  const box = $("scanBox"); box.hidden = !scanned.length;
+  if (!scanned.length) { box.innerHTML = ""; return; }
+  const ch = partChoices(), sold = soldSerials();
+  box.innerHTML = `<b>Scanned units: ${scanned.length}</b>` + scanned.map((x, i) => {
+    const m = modelBy(x.model), s = sold[norm(x.serial)];
+    const warn = s && draftType === "out" ? `This serial has already left (${fmtD(s.date)}, ${s.customer || whoOf(s)})` : "";
+    return `<div class="sl${!x.model || warn ? " bad" : ""}"><span><b>${x.model ? esc(x.model) + " · " + (x.part === "in" ? "indoor" : "outdoor") : "❓ Unknown unit"}</b>${m?.btu ? " · " + esc(btuTxt(m.btu)) : ""}<br>${x.code ? esc(x.code) + " · " : ""}Serial: ${esc(x.serial || "—")}${warn ? `<br><span class="err">⚠️ ${esc(warn)}</span>` : ""}</span>` +
+      `<button type="button" class="ghost x" data-unscan="${i}" aria-label="Remove this unit">✕</button>` +
+      (x.model ? "" : `<select data-fix="${i}" aria-label="What is this unit?"><option value="">What is this? Choose once – it will be remembered…</option>${ch.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</select>`) + "</div>";
+  }).join("");
+}
+function scanToLines() {
+  const cnt = {}, issues = [];
+  for (const x of scanned) { if (!x.model) continue; const c = (cnt[x.model] ??= { in: 0, out: 0 }); c[x.part === "in" ? "in" : "out"]++; }
+  const lines = {};
+  for (const [mo, c] of Object.entries(cnt)) {
+    const sets = Math.min(c.in, c.out); if (sets) lines[mo] = (lines[mo] || 0) + sets;
+    for (const part of ["in", "out"]) {
+      const extra = c[part] - sets; if (!extra) continue;
+      const pm = models.find((z) => z.part_of === mo && z.part === part);
+      if (pm) lines[pm.code] = (lines[pm.code] || 0) + extra;
+      else { lines[mo] = lines[mo] || 0; issues.push(`${mo}: ${extra} ${part === "in" ? "indoor without outdoor" : "outdoor without indoor"}. Scan the other part too, or correct the number by hand.`); }
+    }
+  }
+  const ent = Object.entries(lines);
+  if (ent.length) {
+    const cust = readLines().map((l) => l.customer).find(Boolean) || "";
+    $("lines").innerHTML = "";
+    for (const [model, qty] of ent) addLine({ model, qty: qty || 1, customer: cust });
+  }
+  checkStock();
+  return issues;
+}
+function afterScan(extra) {
+  const issues = [...extra, ...scanToLines()];
+  const unk = scanned.filter((x) => !x.model).length;
+  if (unk) issues.unshift(`${unk === 1 ? "1 label was" : unk + " labels were"} not recognised. Choose what ${unk === 1 ? "it is" : "they are"} from the list below.`);
+  if (issues.length) aiShow("warn", "Please check: some points need you", issues, "Nothing is saved until you press “Save”.");
+  else aiShow("ok", `Recognised ${scanned.length} ${scanned.length === 1 ? "unit" : "units"} ✓`, [], `Check the models and numbers${TYPES[draftType].cust ? ", write the customer" : ""} and press “Save”. You can scan more labels.`);
+  renderScan();
+}
+$("scanBtn").onclick = () => { queue = []; openMove(null, "out", true); via = "scan"; $("scanIn").value = ""; $("scanIn").click(); };
+$("dScan").onclick = () => { $("scanIn").value = ""; $("scanIn").click(); };
+$("scanIn").onchange = () => { const fs = [...($("scanIn").files || [])]; if (fs.length) scanFiles(fs); };
+$("scanBox").addEventListener("click", (e) => { const b = e.target.closest("[data-unscan]"); if (!b) return; scanned.splice(+b.dataset.unscan, 1); scanDirty = true; afterScan([]); });
+$("scanBox").addEventListener("change", (e) => {
+  const i = e.target.dataset.fix; if (i === undefined || !e.target.value) return;
+  const [mo, part] = e.target.value.split("|"), x = scanned[+i];
+  for (const y of scanned) if (y === x || (x.ean && y.ean === x.ean && !y.model)) { y.model = mo; y.part = part; y.learn = !!y.ean; }
+  scanDirty = true; afterScan([]);
+});
+
+async function scanFiles(fs) {
+  const extra = [];
+  if (fs.length > 6) { extra.push(`Only the first 6 photos were read. Scan the others separately.`); fs = fs.slice(0, 6); }
+  if (via === "manual" && !editing) via = "scan";
+  aiBusy(fs.length === 1 ? "Reading the label…" : `Reading ${fs.length} photos…`, "This usually takes 10–30 seconds.");
+  reading?.abort(); const ctl = new AbortController(); reading = ctl;
+  try {
+    const files = [];
+    for (const f of fs) { if (isPdfFile(f)) throw new Error("Please take a photo of the label (not a PDF)."); files.push(await prepare(f, 1800)); }
+    const r = await callReader("labels", files, ctl.signal);
+    if (ctl.signal.aborted) { if (reading === ctl) reading = null; return; }
+    if (reading === ctl) reading = null;
+    const have = new Set(scanned.map((x) => norm(x.serial)).filter(Boolean));
+    let added = 0;
+    for (const l of Array.isArray(r?.labels) ? r.labels : []) {
+      const serial = typeof l.serial === "string" ? l.serial.trim().toUpperCase().replace(/\s+/g, " ") : "";
+      const ean = String(l.ean || "").replace(/\D/g, ""), k = typeof l.k === "string" ? l.k.trim().toUpperCase() : "", code = typeof l.model_code === "string" ? l.model_code.trim().toUpperCase() : "";
+      if (!serial && !ean && !k && !code) continue;
+      if (serial && have.has(norm(serial))) { extra.push(`Serial ${serial} was already scanned. It counts once.`); continue; }
+      if (serial) have.add(norm(serial));
+      let hit = byCode(code) || (ean && eans[ean] ? { model: eans[ean].model, part: eans[ean].part } : null);
+      if (!hit && ean) { const same = scanned.find((y) => y.ean === ean && y.model); if (same) hit = { model: same.model, part: same.part }; }
+      if (!serial) extra.push("On one label the serial could not be read. Take a clearer photo, or keep it without a serial.");
+      scanned.push({ serial, ean, k, code, model: hit?.model || "", part: hit?.part || (l.part === "indoor" ? "in" : l.part === "outdoor" ? "out" : ""), learn: !hit && !!ean });
+      added++;
+    }
+    for (const p of Array.isArray(r?.problems) ? r.problems : []) if (typeof p === "string" && p.trim()) extra.push(p.trim());
+    if (!added) extra.push("No label was found in the photo. Take the photo close to the white sticker with the barcodes.");
+    if (added) scanDirty = true;
+    afterScan(extra);
+  } catch (e) {
+    if (reading === ctl) reading = null;
+    if (!$("dlg").open || ctl.signal.aborted) { if ($("dlg").open) aiShow("warn", "Reading stopped.", [], ""); return; }
+    aiShow("warn", "Could not read the label", [e.message, "You can fill in models and numbers by hand."], "");
+  }
+}
 
 // ---------- Excel ----------
 function loadScript(src, integrity) { return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; if (integrity) { s.integrity = integrity; s.crossOrigin = "anonymous"; } s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
@@ -581,7 +865,8 @@ start().then(async () => {
   else if (me && !localStorage.getItem("wp-push-asked") && "PushManager" in window) {
     localStorage.setItem("wp-push-asked", "1");
     $("installBar").hidden = false;
-    $("installBar").insertAdjacentHTML("beforeend", '<div style="margin-top:6px">Get a message on this device when someone adds a move or stock is low. <button class="small primary" id="pushGo">Turn on notifications</button></div>');
+    $("installBar").insertAdjacentHTML("beforeend", '<div style="margin-top:6px">Get a message on this device when someone adds a move or stock is low. <button class="small primary" id="pushGo">Turn on notifications</button> <button class="small ghost" id="pushNo">Not now</button></div>');
+    $("pushNo").onclick = () => { $("installBar").hidden = true; };
     $("pushGo").onclick = () => { $("installBar").hidden = true; enablePush(false); };
   }
 });

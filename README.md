@@ -36,3 +36,10 @@ It works in any browser on a computer or a phone, and it can be installed like a
 | `index.html`, `styles.css`, `app.js` | the app |
 | `config.js` | the project address and its public (publishable) key |
 | `sw.js`, `manifest.webmanifest`, `icons/` | install as an app, work offline, notifications |
+
+## Reading waybills and unit labels
+
+The big buttons at the top: **New move**, **Read waybills** (photo or PDF, several at once – each one opens
+filled in, to check and save) and **Scan unit labels** (photos of the white stickers; serial numbers are kept
+with the move, and a sticker chosen once by hand is remembered). Reading is done by the separate server
+function `reader`, which is not part of this repository. Nothing is saved until the person presses Save.

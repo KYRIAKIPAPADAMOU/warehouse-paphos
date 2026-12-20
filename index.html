@@ -7,8 +7,8 @@
 <meta name="description" content="Stock and moves of Europlumb's warehouse in Paphos. Created by Kyriaki Papadamou.">
 <meta name="theme-color" content="#20357D">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" href="icons/favicon.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/favicon.png?v=2">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="EP Warehouse">
@@ -20,7 +20,7 @@
 <body>
 <header class="top">
   <div class="brand">
-    <img src="icons/icon-192.png" alt="" width="44" height="44">
+    <img src="icons/icon-192.png?v=2" alt="" width="44" height="44">
     <div>
       <h1>Europlumb's Warehouse in Paphos</h1>
       <p class="by">Created by Kyriaki Papadamou</p>
@@ -41,6 +41,7 @@
 <main id="app">
   <!-- sign in -->
   <section id="login" class="card narrow" hidden>
+    <img class="biglogo" src="icons/logo-full.png" alt="Europlumb Warehouse Paphos" width="150" height="150">
     <h2>Sign in</h2>
     <form id="loginForm" autocomplete="on">
       <label>User name<input id="lUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
@@ -78,6 +79,15 @@
       <span class="row"><button class="small" id="newShow">Show</button><button class="small ghost" id="newSeen">OK, seen</button></span>
     </div>
     <div class="installbar" id="installBar" hidden></div>
+
+    <div class="hero" id="hero" hidden>
+      <button class="heromain" id="newBtn"><span aria-hidden="true">＋</span> New move<small>Delivery, receipt, return…</small></button>
+      <button class="herosub" id="wbBtn"><span aria-hidden="true">📄</span> Read waybills<small>Photo or PDF · several at once</small></button>
+      <button class="herosub" id="scanBtn"><span aria-hidden="true">📷</span> Scan unit labels<small>Take photos of the stickers</small></button>
+      <p class="herodrop" id="heroDrop">On the computer you can also drag waybill files onto this box.</p>
+    </div>
+    <input type="file" id="wbIn" accept="image/*,application/pdf" multiple hidden>
+    <input type="file" id="scanIn" accept="image/*" capture="environment" multiple hidden>
 
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="stock" aria-selected="true">Stock</button>
@@ -145,7 +155,6 @@
   </section>
 </main>
 
-<button class="fab" id="newBtn" hidden>＋ New move</button>
 
 <footer class="foot">Europlumb's Warehouse in Paphos · Created by Kyriaki Papadamou</footer>
 
@@ -156,6 +165,7 @@
       <h2 id="dTitle">New move</h2>
       <button type="button" class="ghost small" id="dClose" aria-label="Close">✕</button>
     </div>
+    <div class="ai" id="aiBox" hidden></div>
     <fieldset class="types" id="dType"><legend>What happened?</legend></fieldset>
     <div class="formgrid">
       <label>Date<input type="date" id="dDate" required></label>
@@ -163,7 +173,11 @@
     </div>
     <h3>Units</h3>
     <div id="lines"></div>
-    <button type="button" class="ghost" id="addLine">＋ Add another line</button>
+    <div class="row gap">
+      <button type="button" class="ghost" id="addLine">＋ Add another line</button>
+      <button type="button" class="ghost" id="dScan">📷 Scan unit labels</button>
+    </div>
+    <div class="scanbox" id="scanBox" hidden></div>
     <label>Note (optional)<input id="dNote" autocomplete="off"></label>
     <p class="warn" id="dWarn"></p>
     <p class="err" id="dErr" role="alert"></p>

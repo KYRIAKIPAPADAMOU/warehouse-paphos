@@ -878,7 +878,7 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
 
 // ---------- "New version" bar ----------
-const APP_VERSION = "12";
+const APP_VERSION = "13";
 async function checkVersion() {
   try {
     const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });

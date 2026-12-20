@@ -73,6 +73,7 @@ const emailFor = (u) => { u = String(u).trim().toLowerCase().replace(/\s+/g, "."
 const modelBy = (code) => models.find((m) => m.code === code);
 const low = () => settings.low_threshold ?? 2;
 const nameOf = (id) => people.find((p) => p.id === id)?.display_name || "";
+const grpName = (g) => String(g || "").replace(/\s*\([^)]*\)\s*$/, "");
 const whoOf = (m) => m.operator || nameOf(m.created_by) || (m.imported ? "Excel history" : "—");
 
 function stockMap() {
@@ -145,6 +146,7 @@ async function loadAll() {
   await loadMoves();
   show("main");
   renderAll();
+  touchSeen();
 }
 
 async function loadMoves() {
@@ -159,6 +161,15 @@ async function loadMoves() {
   for (const m of all) m.move_items.sort((a, b) => a.id - b.id);
   moves = all;
 }
+
+// remember when each person last used the app (shown to the owner)
+let seenTouch = 0;
+async function touchSeen() {
+  if (!me || document.hidden || Date.now() - seenTouch < 5 * 60 * 1000) return;
+  seenTouch = Date.now();
+  try { await sb.from("profiles").update({ last_seen_at: new Date().toISOString() }).eq("id", me.id); } catch { /* offline */ }
+}
+setInterval(touchSeen, 60 * 1000);
 
 async function refresh() {
   if (!me || document.hidden || busy || $("dlg").open) return;
@@ -195,7 +206,7 @@ function renderNew() {
   for (const m of n) { const w = m.edited_at && m.edited_at > (me.seen_at || "") && m.created_at <= (me.seen_at || "") ? nameOf(m.edited_by) || whoOf(m) : whoOf(m); by[w] = (by[w] || 0) + 1; }
   $("newTxt").innerHTML = ic("bell") + esc(Object.entries(by).map(([w, c]) => `${c} new move${c > 1 ? "s" : ""} from ${w}`).join(" · "));
 }
-$("newShow").onclick = () => { selectTab("moves"); $("q").value = ""; $("fType").value = ""; renderMoves(true); window.scrollTo({ top: 0, behavior: "smooth" }); };
+$("newShow").onclick = () => { selectTab("moves"); $("q").value = ""; $("fType").value = ""; $("fModel").value = ""; $("fWho").value = ""; renderMoves(true); window.scrollTo({ top: 0, behavior: "smooth" }); };
 $("newSeen").onclick = async () => {
   const now = new Date().toISOString();
   const { error } = await sb.from("profiles").update({ seen_at: now }).eq("id", me.id);
@@ -208,11 +219,11 @@ function renderStock() {
   let h = "", g = null;
   for (const m of models) {
     if (!m.active && !old) continue;
-    if (m.grp !== g) { g = m.grp; h += `<div class="grp">${esc(g)}</div>`; }
+    if (m.grp !== g) { g = m.grp; h += `<div class="grp">${esc(grpName(g))}</div>`; }
     const q = st[m.code] || 0, isLow = m.active && !m.part_of && q <= low();
     const codes = [m.indoor && "in: " + m.indoor, m.outdoor && "out: " + m.outdoor].filter(Boolean).join(" · ");
     const label = m.part_of ? (m.part === "in" ? "Indoor unit only" : "Outdoor unit only") : (m.btu ? m.btu.toLocaleString("en-GB") + " BTU" : "");
-    h += `<div class="cell${isLow ? " low" : ""}${m.active ? "" : " old"}">
+    h += `<div class="cell${isLow ? " low" : ""}${m.active ? "" : " old"}" data-model="${esc(m.code)}" role="button" tabindex="0" title="See the moves of ${esc(m.code)}">
       <div class="code">${esc(m.code)}</div><div class="btu">${esc(label)}</div>
       <div class="qty">${q} <small>units</small></div>${!m.active ? `<div class="btu">No longer stocked · delivered in total: ${outTotal(m.code)}</div>` : ""}
       ${isLow ? `<span class="flag">${q === 0 ? "None left" : q < 0 ? "Below zero – please check" : "Only " + q + " left"}</span>` : ""}
@@ -221,8 +232,29 @@ function renderStock() {
   $("stockGrid").innerHTML = h || '<p class="muted">No models.</p>';
 }
 $("showOld").onchange = renderStock;
+function openMovesFor(f) {
+  selectTab("moves"); $("q").value = ""; $("fType").value = "";
+  renderMoveFilters(); $("fModel").value = f.model || ""; $("fWho").value = f.who || "";
+  shown = 60; renderMoves(); window.scrollTo({ top: 0, behavior: "smooth" });
+}
+$("stockGrid").addEventListener("click", (e) => { const c = e.target.closest("[data-model]"); if (c) openMovesFor({ model: c.dataset.model }); });
+$("stockGrid").addEventListener("keydown", (e) => { const c = e.target.closest("[data-model]"); if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openMovesFor({ model: c.dataset.model }); } });
+
+function renderMoveFilters() {
+  const vm = $("fModel").value, vw = $("fWho").value;
+  let h = '<option value="">All models</option>', g = null;
+  for (const m of models) {
+    if (m.grp !== g) { if (g !== null) h += "</optgroup>"; g = m.grp; h += `<optgroup label="${esc(grpName(g))}">`; }
+    h += `<option value="${esc(m.code)}">${esc(m.code)}</option>`;
+  }
+  $("fModel").innerHTML = h + (g !== null ? "</optgroup>" : "");
+  const who = [...new Set(moves.map(whoOf))].sort((a, b) => a.localeCompare(b));
+  $("fWho").innerHTML = '<option value="">Everyone</option>' + who.map((w) => `<option value="${esc(w)}">${esc(w)}</option>`).join("");
+  $("fModel").value = vm; $("fWho").value = who.includes(vw) ? vw : "";
+}
 
 function renderTypeFilter() {
+  renderMoveFilters();
   const v = $("fType").value;
   $("fType").innerHTML = '<option value="">All types</option>' + Object.entries(TYPES).map(([k, o]) => `<option value="${k}">${o.long}</option>`).join("");
   $("fType").value = v;
@@ -232,9 +264,11 @@ function canEdit(m) { return me.role === "admin" || (!settings.locked && (can("e
 function lineCust(m, it) { return it.customer || m.customer || ""; }
 
 function filtered() {
-  const q = $("q").value.trim().toLowerCase(), t = $("fType").value;
+  const q = $("q").value.trim().toLowerCase(), t = $("fType").value, fm = $("fModel").value, fw = $("fWho").value;
   return moves.filter((m) => {
     if (t && m.type !== t) return false;
+    if (fm && !m.move_items.some((i) => i.model === fm)) return false;
+    if (fw && whoOf(m) !== fw) return false;
     if (!q) return true;
     const hay = [m.waybill, m.customer, m.project, m.note, ...(m.extras || []), whoOf(m), fmtD(m.date), TYPES[m.type]?.long,
       ...m.move_items.flatMap((i) => [i.model, i.customer, i.label]), ...(m.serials || []).flatMap((s) => [s.serial, s.k, s.code])].join(" ").toLowerCase();
@@ -269,6 +303,8 @@ function renderMoves(onlyNew = false) {
 }
 $("q").addEventListener("input", () => { shown = 60; renderMoves(); });
 $("fType").onchange = () => { shown = 60; renderMoves(); };
+$("fModel").onchange = () => { shown = 60; renderMoves(); };
+$("fWho").onchange = () => { shown = 60; renderMoves(); };
 $("moreBtn").onclick = () => { shown += 100; renderMoves(); };
 $("moveList").addEventListener("click", async (e) => {
   const fb = e.target.closest("[data-file]");
@@ -315,7 +351,7 @@ function modelOptions(sel) {
   let h = '<option value="">Choose model…</option>', g = null;
   for (const m of models) {
     if (!m.active && m.code !== sel) continue;
-    if (m.grp !== g) { if (g !== null) h += "</optgroup>"; g = m.grp; h += `<optgroup label="${esc(g)}">`; }
+    if (m.grp !== g) { if (g !== null) h += "</optgroup>"; g = m.grp; h += `<optgroup label="${esc(grpName(g))}">`; }
     const extra = m.part_of ? (m.part === "in" ? " – indoor only" : " – outdoor only") : m.btu ? ` – ${m.btu / 1000}k BTU` : "";
     h += `<option value="${esc(m.code)}"${m.code === sel ? " selected" : ""}>${esc(m.code + extra)}</option>`;
   }
@@ -730,23 +766,26 @@ $("xlsBtn").onclick = async () => {
 function renderAdmin() {
   $("peopleList").innerHTML = `<div class="tscroll"><table><thead><tr><th>Name</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>${people.map((p) => `
     <tr><td><b>${esc(p.display_name)}</b>${p.id === me.id ? " (you)" : ""}<div class="muted" data-login="${p.id}"></div><div class="muted">${esc(permSummary(p))}</div></td>
-    <td>${p.role === "admin" ? "Owner" : "Staff"}</td><td>${p.active ? "Active" : "<b style='color:var(--red)'>Switched off</b>"}</td>
-    <td class="row"><button class="small ghost" data-perm="${p.id}">${p.role === "admin" ? "Notifications" : "What can they do?"}</button>${p.id === me.id ? "" : `<button class="small ghost" data-pw="${p.id}">New password</button><button class="small ${p.active ? "red" : ""}" data-act="${p.id}">${p.active ? "Switch off" : "Switch on"}</button>`}</td></tr>`).join("")}</tbody></table></div>`;
+    <td>${p.role === "admin" ? "Administrator" : "Staff"}</td><td>${p.active ? "Active" : "<b style='color:var(--red)'>Switched off</b>"}</td>
+    <td class="row"><button class="small ghost" data-who="${esc(p.display_name)}">Their moves</button><button class="small ghost" data-perm="${p.id}">${p.role === "admin" ? "Notifications" : "What can they do?"}</button>${p.id === me.id ? "" : `<button class="small ghost" data-pw="${p.id}">New password</button><button class="small ${p.active ? "red" : ""}" data-act="${p.id}">${p.active ? "Switch off" : "Switch on"}</button>`}</td></tr>`).join("")}</tbody></table></div>`;
   api("list_logins").then((r) => {
     for (const u of r.users) {
       const el = document.querySelector(`[data-login="${u.id}"]`); if (!el) continue;
       el.innerHTML = "User name: <b>" + esc(u.login) + "</b>" + (u.id === me.id ? "" : " · Password: " + (u.pw ? `<b class="pwv" hidden>${esc(u.pw)}</b><button type="button" class="linkbtn" data-showpw>show</button>` : "<i>not known – give a new one</i>")) +
-        "<br>" + (u.last_sign_in_at ? "Last signed in: " + fmtDT(u.last_sign_in_at) : "Never signed in");
+        "<br>" + (u.last_sign_in_at ? "Last signed in: " + fmtDT(u.last_sign_in_at) : "Never signed in") +
+        (people.find((p) => p.id === u.id)?.last_seen_at ? " · Last seen: " + fmtDT(people.find((p) => p.id === u.id).last_seen_at) : "");
     }
   }).catch(() => {});
   $("lowN").value = low();
   $("lockBtn").textContent = settings.locked ? "🔓 Open the app again" : "🔒 Close the app for everyone else";
   $("lockBtn").className = settings.locked ? "primary" : "red";
   $("modelTable").innerHTML = `<div class="tscroll"><table><thead><tr><th>Code</th><th>Group</th><th>BTU</th><th>Set / indoor / outdoor</th><th>In use</th></tr></thead><tbody>${models.map((m) => `
-    <tr><td><b>${esc(m.code)}</b></td><td>${esc(m.grp)}</td><td>${m.btu || ""}</td><td class="muted">${esc([m.set_code, m.indoor, m.outdoor].filter(Boolean).join(" / "))}</td>
+    <tr><td><b>${esc(m.code)}</b></td><td>${esc(grpName(m.grp))}</td><td>${m.btu || ""}</td><td class="muted">${esc([m.set_code, m.indoor, m.outdoor].filter(Boolean).join(" / "))}</td>
     <td><label class="check" style="margin:0"><input type="checkbox" data-mact="${esc(m.code)}"${m.active ? " checked" : ""}> ${m.active ? "Yes" : "No"}</label></td></tr>`).join("")}</tbody></table></div>`;
 }
 $("peopleList").addEventListener("click", async (e) => {
+  const wb = e.target.closest("[data-who]");
+  if (wb) return openMovesFor({ who: wb.dataset.who });
   const sp = e.target.closest("[data-showpw]");
   if (sp) { const v = sp.previousElementSibling; v.hidden = !v.hidden; sp.textContent = v.hidden ? "show" : "hide"; return; }
   const a = e.target.closest("[data-act]"), pw = e.target.closest("[data-pw]"), pm = e.target.closest("[data-perm]");
@@ -804,7 +843,7 @@ $("addModel").addEventListener("submit", async (e) => {
 
 // ---------- permissions ----------
 function permSummary(p) {
-  if (p.role === "admin") return "Owner: can do everything";
+  if (p.role === "admin") return "Administrator: can do everything";
   const x = permsOf(p), t = x.types.filter((k) => TYPES[k]);
   const parts = [t.length ? "Enters: " + t.map((k) => TYPES[k].l).join(", ") : "Only looks (cannot enter moves)"];
   parts.push(x.edit_all ? "changes everyone's moves" : x.edit_own ? "changes own moves" : "cannot change moves");
@@ -906,7 +945,7 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
 
 // ---------- "New version" bar ----------
-const APP_VERSION = "17";
+const APP_VERSION = "18";
 async function checkVersion() {
   try {
     const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });

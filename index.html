@@ -100,13 +100,16 @@
 
     <div id="tab-stock" class="tab">
       <div class="grid" id="stockGrid"></div>
-      <label class="check"><input type="checkbox" id="showOld"> Show the old models too (2018–2023, no longer in stock)</label>
+      <label class="check"><input type="checkbox" id="showOld"> Show the old models too (no longer in stock)</label>
+      <p class="hint">Tap a model to see all its moves.</p>
     </div>
 
     <div id="tab-moves" class="tab" hidden>
       <div class="filters">
         <input id="q" type="search" placeholder="Search customer, waybill, model, serial, person…" aria-label="Search">
         <select id="fType" aria-label="Type"></select>
+        <select id="fModel" aria-label="Model"></select>
+        <select id="fWho" aria-label="Entered by"></select>
         <button class="ghost" id="xlsBtn">⬇ Excel</button>
       </div>
       <p class="muted" id="movesCount"></p>
@@ -123,7 +126,7 @@
           <label>Name (shown in the app)<input id="uName" placeholder="e.g. Agapios" required></label>
           <label>User name (for signing in)<input id="uUser" placeholder="e.g. agapios" autocapitalize="none" spellcheck="false" required></label>
           <label>Password<input id="uPw" placeholder="at least 6 characters" minlength="6" required></label>
-          <label>Role<select id="uRole"><option value="staff">Staff</option><option value="admin">Owner (full rights)</option></select></label>
+          <label>Role<select id="uRole"><option value="staff">Staff</option><option value="admin">Administrator (full rights)</option></select></label>
           <p class="err" id="uErr" role="alert"></p>
           <button class="primary" type="submit">Add person</button>
         </form>
@@ -140,7 +143,7 @@
         <h3>Add a model</h3>
         <form id="addModel" class="formgrid">
           <label>Code<input id="mCode" placeholder="e.g. CF25" required></label>
-          <label>Group<input id="mGrp" placeholder="e.g. CF (2023–now)"></label>
+          <label>Group<input id="mGrp" placeholder="e.g. CF"></label>
           <label>BTU<input id="mBtu" inputmode="numeric"></label>
           <label>Indoor unit code<input id="mIn"></label>
           <label>Outdoor unit code<input id="mOut"></label>

@@ -201,3 +201,5 @@ dialog form { padding: 18px; }
   .cell .qty { font-size: 2.1rem; }
   .lowbar { font-size: 1rem; padding: 10px 14px; }
 }
+.linkbtn { background: none; border: 0; padding: 0 4px; min-height: 0; color: var(--brand); text-decoration: underline; font: inherit; cursor: pointer; }
+.pwv { font-family: ui-monospace, Consolas, monospace; letter-spacing: .03em; }

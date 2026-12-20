@@ -99,6 +99,7 @@ async function start() {
   me = p;
   $("whoBox").hidden = false; $("whoName").textContent = me.display_name;
   $("adminTab").hidden = me.role !== "admin";
+  $("pwBtn").hidden = me.role !== "admin"; // the owner sets everyone else's password
   await loadAll();
 }
 
@@ -727,7 +728,13 @@ function renderAdmin() {
     <tr><td><b>${esc(p.display_name)}</b>${p.id === me.id ? " (you)" : ""}<div class="muted" data-login="${p.id}"></div><div class="muted">${esc(permSummary(p))}</div></td>
     <td>${p.role === "admin" ? "Owner" : "Staff"}</td><td>${p.active ? "Active" : "<b style='color:var(--red)'>Switched off</b>"}</td>
     <td class="row"><button class="small ghost" data-perm="${p.id}">${p.role === "admin" ? "Notifications" : "What can they do?"}</button>${p.id === me.id ? "" : `<button class="small ghost" data-pw="${p.id}">New password</button><button class="small ${p.active ? "red" : ""}" data-act="${p.id}">${p.active ? "Switch off" : "Switch on"}</button>`}</td></tr>`).join("")}</tbody></table></div>`;
-  api("list_logins").then((r) => { for (const u of r.users) { const el = document.querySelector(`[data-login="${u.id}"]`); if (el) el.textContent = "signs in as: " + u.login + (u.last_sign_in_at ? " · last: " + fmtDT(u.last_sign_in_at) : " · never signed in"); } }).catch(() => {});
+  api("list_logins").then((r) => {
+    for (const u of r.users) {
+      const el = document.querySelector(`[data-login="${u.id}"]`); if (!el) continue;
+      el.innerHTML = "User name: <b>" + esc(u.login) + "</b>" + (u.id === me.id ? "" : " · Password: " + (u.pw ? `<b class="pwv" hidden>${esc(u.pw)}</b><button type="button" class="linkbtn" data-showpw>show</button>` : "<i>not known – give a new one</i>")) +
+        "<br>" + (u.last_sign_in_at ? "Last signed in: " + fmtDT(u.last_sign_in_at) : "Never signed in");
+    }
+  }).catch(() => {});
   $("lowN").value = low();
   $("lockBtn").textContent = settings.locked ? "🔓 Open the app again" : "🔒 Close the app for everyone else";
   $("lockBtn").className = settings.locked ? "primary" : "red";
@@ -736,6 +743,8 @@ function renderAdmin() {
     <td><label class="check" style="margin:0"><input type="checkbox" data-mact="${esc(m.code)}"${m.active ? " checked" : ""}> ${m.active ? "Yes" : "No"}</label></td></tr>`).join("")}</tbody></table></div>`;
 }
 $("peopleList").addEventListener("click", async (e) => {
+  const sp = e.target.closest("[data-showpw]");
+  if (sp) { const v = sp.previousElementSibling; v.hidden = !v.hidden; sp.textContent = v.hidden ? "show" : "hide"; return; }
   const a = e.target.closest("[data-act]"), pw = e.target.closest("[data-pw]"), pm = e.target.closest("[data-perm]");
   if (pm) openPerm(people.find((x) => x.id === pm.dataset.perm));
   if (a) {
@@ -821,7 +830,7 @@ $("permForm").addEventListener("submit", async (e) => {
 
 // ---------- passwords ----------
 let pwTarget = null;
-function openPw(p) { pwTarget = p; $("pwErr").textContent = ""; $("pwNew").value = ""; $("pwFor").textContent = p ? "For " + p.display_name + ". Tell them the new password yourself." : "For your own account."; $("pwDlg").showModal(); }
+function openPw(p) { pwTarget = p; $("pwErr").textContent = ""; $("pwNew").value = ""; $("pwFor").textContent = p ? "For " + p.display_name + ". You will be able to look it up later under Settings → People." : "For your own account."; $("pwDlg").showModal(); }
 $("pwBtn").onclick = () => { closeMenu(); openPw(null); };
 $("pwCancel").onclick = () => $("pwDlg").close();
 $("pwForm").addEventListener("submit", async (e) => {
@@ -893,7 +902,7 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
 
 // ---------- "New version" bar ----------
-const APP_VERSION = "14";
+const APP_VERSION = "15";
 async function checkVersion() {
   try {
     const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });

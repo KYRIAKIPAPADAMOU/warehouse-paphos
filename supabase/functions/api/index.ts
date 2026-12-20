@@ -45,6 +45,11 @@ async function adminCount() {
   return count ?? 0;
 }
 
+// the owner sets everyone's password and can look it up later (server-only table)
+async function keepPw(id: string, pw: string) {
+  await admin.from("app_secrets").upsert({ key: "pw:" + id, value: { pw } });
+}
+
 async function makeUser(b: Record<string, string>, role: "admin" | "staff") {
   const name = String(b.display_name ?? "").trim();
   const user = cleanUser(b.username);
@@ -59,6 +64,7 @@ async function makeUser(b: Record<string, string>, role: "admin" | "staff") {
     await admin.auth.admin.deleteUser(data.user.id);
     return fail("Could not save the user.");
   }
+  await keepPw(data.user.id, pw);
   return json({ ok: true, id: data.user.id });
 }
 
@@ -167,11 +173,15 @@ Deno.serve(async (req) => {
     if (action === "set_password") {
       if (String(b.password ?? "").length < 6) return fail("The password must have at least 6 characters.");
       const { error } = await admin.auth.admin.updateUserById(b.user_id, { password: b.password });
-      return error ? fail(error.message) : json({ ok: true });
+      if (error) return fail(error.message);
+      await keepPw(b.user_id, String(b.password));
+      return json({ ok: true });
     }
     if (action === "list_logins") {
       const { data } = await admin.auth.admin.listUsers({ perPage: 200 });
-      return json({ users: (data?.users ?? []).map((u) => ({ id: u.id, login: (u.email ?? "").replace("@" + USER_DOMAIN, ""), last_sign_in_at: u.last_sign_in_at })) });
+      const { data: kept } = await admin.from("app_secrets").select("key, value").like("key", "pw:%");
+      const pws = new Map((kept ?? []).map((k) => [k.key.slice(3), (k.value as { pw?: string })?.pw ?? ""]));
+      return json({ users: (data?.users ?? []).map((u) => ({ id: u.id, login: (u.email ?? "").replace("@" + USER_DOMAIN, ""), last_sign_in_at: u.last_sign_in_at, pw: pws.get(u.id) ?? "" })) });
     }
     return fail("Unknown action.");
   } catch (e) {

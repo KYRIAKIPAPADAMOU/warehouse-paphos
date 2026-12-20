@@ -167,7 +167,11 @@ let seenTouch = 0;
 async function touchSeen() {
   if (!me || document.hidden || Date.now() - seenTouch < 5 * 60 * 1000) return;
   seenTouch = Date.now();
-  try { await sb.from("profiles").update({ last_seen_at: new Date().toISOString() }).eq("id", me.id); } catch { /* offline */ }
+  const now = new Date().toISOString();
+  try {
+    const { error } = await sb.from("profiles").update({ last_seen_at: now }).eq("id", me.id);
+    if (!error) { me.last_seen_at = now; const p = people.find((x) => x.id === me.id); if (p) p.last_seen_at = now; }
+  } catch { /* offline */ }
 }
 setInterval(touchSeen, 60 * 1000);
 
@@ -773,7 +777,7 @@ function renderAdmin() {
       const el = document.querySelector(`[data-login="${u.id}"]`); if (!el) continue;
       el.innerHTML = "User name: <b>" + esc(u.login) + "</b>" + (u.id === me.id ? "" : " · Password: " + (u.pw ? `<b class="pwv" hidden>${esc(u.pw)}</b><button type="button" class="linkbtn" data-showpw>show</button>` : "<i>not known – give a new one</i>")) +
         "<br>" + (u.last_sign_in_at ? "Last signed in: " + fmtDT(u.last_sign_in_at) : "Never signed in") +
-        (people.find((p) => p.id === u.id)?.last_seen_at ? " · Last seen: " + fmtDT(people.find((p) => p.id === u.id).last_seen_at) : "");
+        "<br>Last seen: " + (people.find((p) => p.id === u.id)?.last_seen_at ? fmtDT(people.find((p) => p.id === u.id).last_seen_at) : "not yet");
     }
   }).catch(() => {});
   $("lowN").value = low();
@@ -945,7 +949,7 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
 
 // ---------- "New version" bar ----------
-const APP_VERSION = "18";
+const APP_VERSION = "19";
 async function checkVersion() {
   try {
     const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });

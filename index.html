@@ -29,9 +29,11 @@
     <span id="whoName"></span>
     <button class="ghost small" id="menuBtn" aria-haspopup="true" aria-expanded="false">Menu ▾</button>
     <div class="menu" id="menu" hidden>
+      <p class="menuwho" id="menuWho"></p>
       <button id="installBtn" hidden><i data-ic="download"></i>Install the app</button>
       <button id="pushBtn"><i data-ic="bell"></i><span>Turn on notifications</span></button>
       <button id="pwBtn"><i data-ic="key"></i>Change my password</button>
+      <div class="tsize" role="group" aria-label="Text size"><span>Text size</span><button type="button" data-zoom="0.9" aria-label="Smaller text">A</button><button type="button" data-zoom="1" aria-label="Normal text">A</button><button type="button" data-zoom="1.15" aria-label="Larger text">A</button><button type="button" data-zoom="1.3" aria-label="Largest text">A</button></div>
       <button id="outBtn"><i data-ic="logout"></i>Sign out</button>
     </div>
   </div>
@@ -106,7 +108,7 @@
 
     <div id="tab-moves" class="tab" hidden>
       <div class="filters">
-        <input id="q" type="search" placeholder="Search customer, waybill, model, serial, person…" aria-label="Search">
+        <input id="q" type="search" placeholder="Search waybill, date (e.g. 20/12), customer, model, serial…" aria-label="Search">
         <select id="fType" aria-label="Type"></select>
         <select id="fModel" aria-label="Model"></select>
         <select id="fWho" aria-label="Entered by"></select>
@@ -168,11 +170,11 @@
 <dialog id="dlg" aria-labelledby="dTitle">
   <form method="dialog" id="moveForm" novalidate>
     <div class="dhead">
-      <h2 id="dTitle">New move</h2>
-      <button type="button" class="ghost small" id="dClose" aria-label="Close">✕</button>
+      <div><h2 id="dTitle">New move</h2><p class="dwho" id="dWho"></p></div>
+      <button type="button" class="xbtn" id="dClose" aria-label="Close"><i data-ic="x"></i></button>
     </div>
     <div class="ai" id="aiBox" hidden></div>
-    <fieldset class="types" id="dType"><legend>What happened?</legend></fieldset>
+    <fieldset class="types" id="dType"><legend>Type of move</legend></fieldset>
     <div class="formgrid">
       <label>Date – tap to change<span class="datewrap"><input type="date" id="dDate" required><i data-ic="calendar"></i></span></label>
       <label id="dWayL">Waybill number<input id="dWay" autocomplete="off"></label>
@@ -194,6 +196,18 @@
       <button type="button" class="ghost" id="dCancel">Cancel</button>
       <button type="submit" class="primary big" id="dSave">Save</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="cancelDlg" aria-labelledby="cTitle">
+  <form method="dialog" id="cancelForm">
+    <h2 id="cTitle">Cancel this move?</h2>
+    <p id="cWhat" class="muted"></p>
+    <p class="hint">The move stays in the history, marked as cancelled, and no longer counts in the stock.</p>
+    <label>Reason (optional)<input id="cReason" maxlength="200" placeholder="e.g. wrong model, entered twice"></label>
+    <label class="check"><input type="checkbox" id="cRedo" checked> Enter the correct move now</label>
+    <p class="err" id="cErr" role="alert"></p>
+    <div class="dfoot"><button type="button" class="ghost" id="cKeep">Keep it</button><button class="danger" type="submit">Cancel the move</button></div>
   </form>
 </dialog>
 

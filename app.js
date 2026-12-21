@@ -30,7 +30,7 @@ let people = [];         // profiles
 let shown = 60;
 let editing = null;      // move being edited
 let draftType = "out";
-let typeChosen = true; // false: the person must pick “What happened?” before saving
+let typeChosen = true; // false: the person must pick “Type of move” before saving
 let busy = false;
 let eans = {};           // EAN barcode -> { model, part, code }
 let scanned = [];        // unit labels scanned into the open move
@@ -51,6 +51,8 @@ const ICONS = {
   camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
   package: '<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
   calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
 };
 function ic(n) { return `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ""}</svg>`; }
@@ -80,7 +82,7 @@ const whoOf = (m) => m.operator || nameOf(m.created_by) || (m.imported ? "Excel 
 
 function stockMap() {
   const s = {};
-  for (const m of moves) { const sg = TYPES[m.type]?.s || 0; for (const it of m.move_items || []) s[it.model] = (s[it.model] || 0) + sg * it.qty; }
+  for (const m of moves) { if (m.cancelled_at) continue; const sg = TYPES[m.type]?.s || 0; for (const it of m.move_items || []) s[it.model] = (s[it.model] || 0) + sg * it.qty; }
   return s;
 }
 const DEF_PERMS = { types: Object.keys(TYPES), edit_own: true, edit_all: false, excel: true, notify_moves: true, notify_low: true };
@@ -100,7 +102,7 @@ async function start() {
     return;
   }
   me = p;
-  $("whoBox").hidden = false; $("whoName").textContent = me.display_name;
+  $("whoBox").hidden = false; $("whoName").textContent = me.display_name; $("menuWho").textContent = "Signed in as " + me.display_name;
   $("adminTab").hidden = me.role !== "admin";
   $("pwBtn").hidden = me.role !== "admin"; // the owner sets everyone else's password
   await loadAll();
@@ -202,7 +204,7 @@ function renderLow() {
 
 function newMoves() {
   const seen = me.seen_at || "1970";
-  return moves.filter((m) => !m.imported && m.created_by !== me.id && (m.created_at > seen || (m.edited_at && m.edited_at > seen && m.edited_by !== me.id)));
+  return moves.filter((m) => !m.imported && m.created_by !== me.id && (m.created_at > seen || (m.edited_at && m.edited_at > seen && m.edited_by !== me.id) || (m.cancelled_at && m.cancelled_at > seen && m.cancelled_by !== me.id)));
 }
 function renderNew() {
   const n = newMoves();
@@ -219,7 +221,7 @@ $("newSeen").onclick = async () => {
   if (!error) { me.seen_at = now; renderNew(); renderMoves(); }
 };
 
-function outTotal(code) { let n = 0; for (const m of moves) if (m.type === "out") for (const i of m.move_items) if (i.model === code) n += i.qty; return n; }
+function outTotal(code) { let n = 0; for (const m of moves) if (m.type === "out" && !m.cancelled_at) for (const i of m.move_items) if (i.model === code) n += i.qty; return n; }
 function renderStock() {
   const st = stockMap(), old = $("showOld").checked;
   let h = "", g = null;
@@ -276,7 +278,8 @@ function filtered() {
     if (fm && !m.move_items.some((i) => i.model === fm)) return false;
     if (fw && whoOf(m) !== fw) return false;
     if (!q) return true;
-    const hay = [m.waybill, m.customer, m.project, m.note, ...(m.extras || []), whoOf(m), fmtD(m.date), TYPES[m.type]?.long,
+    const [yy, mm, dd] = m.date.split("-");
+    const hay = [m.waybill, m.customer, m.project, m.note, ...(m.extras || []), whoOf(m), fmtD(m.date), `${dd}.${mm}.${yy} ${dd}-${mm}-${yy} ${dd}/${mm}/${yy.slice(2)} ${+dd}/${+mm}`, m.cancelled_at ? "cancelled" : "", TYPES[m.type]?.long,
       ...m.move_items.flatMap((i) => [i.model, i.customer, i.label]), ...(m.serials || []).flatMap((s) => [s.serial, s.k, s.code])].join(" ").toLowerCase();
     return q.split(/\s+/).every((w) => hay.includes(w));
   });
@@ -296,12 +299,13 @@ function renderMoves(onlyNew = false) {
     }).join("");
     const head = T.cust ? "" : m.type === "in" ? "From supplier" : m.type === "back" ? "To supplier" : "Stock correction";
     const ser = (m.serials || []).filter((s) => s.serial).map((s) => esc(s.serial)).join(", ");
-    h += `<article class="mv${newIds.has(m.id) ? " new" : ""}">
-      <div><div class="d">${fmtD(m.date)}</div><span class="t ${m.type}">${esc(T.l)}</span></div>
+    const cx = !!m.cancelled_at;
+    h += `<article class="mv${newIds.has(m.id) ? " new" : ""}${cx ? " cancelled" : ""}">
+      <div><div class="d">${fmtD(m.date)}</div><span class="t ${m.type}">${esc(T.l)}</span>${cx ? `<span class="cxbadge">${ic("ban")}Cancelled</span>` : ""}</div>
       <div>${head ? `<div>${head}</div>` : ""}${m.waybill ? `<div class="meta">Waybill <b>${esc(m.waybill)}</b>${m.project ? " · " + esc(m.project) : ""}</div>` : m.project ? `<div class="meta">${esc(m.project)}</div>` : ""}
         <ul>${lines}</ul>${(m.extras || []).length ? `<details class="extras"><summary>${ic("package")}+ ${m.extras.length} other material${m.extras.length === 1 ? "" : "s"}</summary><ul>${m.extras.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}${m.note ? `<div class="meta">Note: ${esc(m.note)}</div>` : ""}${ser ? `<div class="ser">Serials: ${ser}</div>` : ""}
-        <div class="meta">by <b>${esc(whoOf(m))}</b>${m.imported ? "" : " · " + fmtDT(m.created_at)}${m.edited_at ? ` · changed by ${esc(nameOf(m.edited_by) || "—")} ${fmtDT(m.edited_at)}` : ""}</div></div>
-      <div class="acts">${m.file_path ? `<button class="small ghost" data-file="${esc(m.file_path)}">${ic("file")}See waybill</button>` : ""}${canEdit(m) ? `<button class="small ghost" data-edit="${m.id}">Edit</button><button class="small red" data-del="${m.id}">Delete</button>` : ""}</div>
+        <div class="meta">by <b>${esc(whoOf(m))}</b>${m.imported ? "" : " · " + fmtDT(m.created_at)}${m.edited_at ? ` · changed by ${esc(nameOf(m.edited_by) || "—")} ${fmtDT(m.edited_at)}` : ""}</div>${cx ? `<div class="cxline">${ic("ban")}Cancelled by <b>${esc(nameOf(m.cancelled_by) || "—")}</b> · ${fmtDT(m.cancelled_at)}${m.cancel_reason ? " · " + esc(m.cancel_reason) : ""} — not counted in the stock</div>` : ""}</div>
+      <div class="acts">${m.file_path ? `<button class="small ghost" data-file="${esc(m.file_path)}">${ic("file")}See waybill</button>` : ""}${canEdit(m) && !cx ? `<button class="small ghost" data-edit="${m.id}">Edit</button><button class="small red" data-cancel="${m.id}">Cancel move</button>` : ""}${me.role === "admin" ? `<button class="small ghost danger-t" data-del="${m.id}">Delete for good</button>` : ""}</div>
     </article>`;
   }
   $("moveList").innerHTML = h || '<p class="muted">Nothing found.</p>';
@@ -321,14 +325,41 @@ $("moveList").addEventListener("click", async (e) => {
     if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
     return;
   }
+  const cb = e.target.closest("[data-cancel]");
+  if (cb) return openCancel(moves.find((m) => m.id === cb.dataset.cancel));
   const ed = e.target.closest("[data-edit]"), dl = e.target.closest("[data-del]");
   if (ed) openMove(moves.find((m) => m.id === ed.dataset.edit));
   if (dl) {
     const m = moves.find((x) => x.id === dl.dataset.del);
-    if (!confirm(`Delete this move?\n\n${fmtD(m.date)} · ${TYPES[m.type]?.long}\n${m.move_items.map((i) => i.model + " × " + Math.abs(i.qty)).join(", ")}\n\nThis cannot be undone.`)) return;
+    if (!confirm(`Delete this move for good?\n\nIt will NOT stay in the history. Use “Cancel move” if you want to keep a record.\n\n${fmtD(m.date)} · ${TYPES[m.type]?.long}\n${m.move_items.map((i) => i.model + " × " + Math.abs(i.qty)).join(", ")}`)) return;
     const { error } = await sb.from("moves").delete().eq("id", m.id);
     if (error) return toast("Could not delete: " + error.message);
     moves = moves.filter((x) => x.id !== m.id); renderAll(); toast("Move deleted.");
+  }
+});
+
+// ---------- cancel a move (it stays in the history) ----------
+let cancelTarget = null;
+function openCancel(m) {
+  cancelTarget = m; $("cErr").textContent = ""; $("cReason").value = ""; $("cRedo").checked = true;
+  $("cWhat").textContent = `${fmtD(m.date)} · ${TYPES[m.type]?.long || m.type}${m.waybill ? " · waybill " + m.waybill : ""} — ${m.move_items.map((i) => i.model + " × " + Math.abs(i.qty)).join(", ")}`;
+  $("cancelDlg").showModal();
+}
+$("cKeep").onclick = () => $("cancelDlg").close();
+$("cancelForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const m = cancelTarget; if (!m) return;
+  const { error } = await sb.rpc("cancel_move", { p_id: m.id, p_reason: $("cReason").value.trim() });
+  if (error) return ($("cErr").textContent = "Could not cancel: " + error.message);
+  m.cancelled_at = new Date().toISOString(); m.cancelled_by = me.id; m.cancel_reason = $("cReason").value.trim();
+  const redo = $("cRedo").checked;
+  $("cancelDlg").close(); renderAll(); toast("The move is cancelled. It stays in the history.");
+  api("notify", { move_id: m.id, cancel: true }).catch(() => {});
+  if (redo) {
+    openMove(null, m.type, true);
+    $("dDate").value = m.date; $("dWay").value = m.waybill || ""; $("dNote").value = m.note || ""; $("dExtras").value = (m.extras || []).join("\n");
+    $("lines").innerHTML = ""; for (const i of m.move_items) addLine({ model: i.model, qty: i.qty, customer: lineCust(m, i) });
+    $("dTitle").textContent = "Enter the correct move"; checkStock();
   }
 });
 
@@ -373,7 +404,7 @@ function setType(t, chosen = true) {
 }
 function buildTypes(extra) {
   const allowed = new Set(myTypes()); if (extra) allowed.add(extra);
-  $("dType").innerHTML = '<legend>What happened?</legend>' + Object.entries(TYPES).filter(([k]) => allowed.has(k)).map(([k, o]) => `<button type="button" data-type="${k}" aria-pressed="false">${o.long}</button>`).join("");
+  $("dType").innerHTML = '<legend>Type of move</legend>' + Object.entries(TYPES).filter(([k]) => allowed.has(k)).map(([k, o]) => `<button type="button" data-type="${k}" aria-pressed="false">${o.long}</button>`).join("");
 }
 $("dType").addEventListener("click", (e) => { const b = e.target.closest("[data-type]"); if (b) setType(b.dataset.type); });
 
@@ -426,6 +457,7 @@ function openMove(m = null, type = "out", quiet = false) {
   scanned = m ? (m.serials || []).map((x) => ({ serial: x.serial, k: x.k, ean: x.ean, code: x.code, model: x.model || "", part: x.part || "" })) : [];
   renderScan();
   $("dTitle").textContent = m ? "Edit move" : "New move";
+  $("dWho").textContent = (m ? "Changed by " : "Entered by ") + me.display_name;
   buildTypes(m?.type); draftType = m ? m.type : (myTypes().includes(type) ? type : myTypes()[0]); setType(draftType);
   $("dDate").value = m ? m.date : today();
   $("dWay").value = m ? m.waybill : "";
@@ -447,7 +479,7 @@ $("moveForm").addEventListener("submit", async (e) => {
   const ls = readLines().filter((l) => l.model || l.customer);
   if (reading) return ($("dErr").textContent = "Please wait until the reading is finished, or press Stop.");
   if (scanned.some((x) => !x.model && !isForeign(x))) return ($("dErr").textContent = "Please choose what each scanned label is (in the scanned list).");
-  if (!typeChosen) { $("dType").scrollIntoView({ behavior: "smooth", block: "center" }); return ($("dErr").textContent = "Please choose “What happened?” at the top: delivery, receipt, return…"); }
+  if (!typeChosen) { $("dType").scrollIntoView({ behavior: "smooth", block: "center" }); return ($("dErr").textContent = "Please select the type of move at the top."); }
   if (!$("dDate").value) return ($("dErr").textContent = "Please pick the date.");
   if (!ls.length) return ($("dErr").textContent = "Please choose at least one model.");
   for (const [n, l] of ls.entries()) {
@@ -583,7 +615,7 @@ function applyWaybill(r, url, pdf) {
   const allowed = myTypes();
   let t = ["out", "in", "ret", "back"].includes(r.type) ? r.type : "";
   let sure = true;
-  if (!t) { issues.push("It is not clear if this is a delivery or a receipt. Please choose “What happened?” at the top."); t = allowed.includes("out") ? "out" : allowed[0]; sure = false; }
+  if (!t) { issues.push("It is not clear if this is a delivery or a receipt. Please select the type of move below."); t = allowed.includes("out") ? "out" : allowed[0]; sure = false; }
   else if (!allowed.includes(t)) { issues.push(`This looks like “${TYPES[t].long}”, which you cannot enter. Please check.`); t = allowed[0]; sure = false; }
   setType(t, sure);
   const d = typeof r.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : "";
@@ -593,7 +625,7 @@ function applyWaybill(r, url, pdf) {
   const w = String(r.waybill ?? "").replace(/[^0-9A-Za-z/-]/g, "");
   $("dWay").value = w;
   if (!w && t === "out") issues.push("The waybill number could not be read.");
-  const dup = w && moves.find((m) => m.waybill === w && m.type === t);
+  const dup = w && moves.find((m) => m.waybill === w && m.type === t && !m.cancelled_at);
   if (dup) issues.push(`CAREFUL: waybill ${w} is already entered (${fmtD(dup.date)}, ${dup.customer || whoOf(dup)}). You probably do not need it again.`);
 
   let head = matchCustomer(r.customer, known) || matchCustomer(r.customer_written, known);
@@ -656,7 +688,7 @@ function soldSerials() {
   const st = {};
   const list = [...moves].sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at));
   for (const m of list) {
-    if (editing && m.id === editing.id) continue;
+    if ((editing && m.id === editing.id) || m.cancelled_at) continue;
     for (const x of m.serials || []) {
       const k = norm(x.serial); if (!k) continue;
       if (m.type === "out" || m.type === "back") st[k] = m; else if (m.type === "ret" || m.type === "in") delete st[k];
@@ -704,9 +736,9 @@ function afterScan(extra) {
   const odd = scanned.filter(isForeign).map((x) => x.code);
   if (odd.length) issues.unshift(`Not one of our models: ${[...new Set(odd)].join(", ")}. It is not counted in stock, and the others will be told when you save.`);
   if (unk) issues.unshift(`${unk === 1 ? "1 label was" : unk + " labels were"} not recognised. Choose what ${unk === 1 ? "it is" : "they are"} from the list below.`);
-  const pick = "Choose “What happened?” at the top: delivery to a customer, return from a customer, received from the supplier…";
+  const pick = "Select the type of move below.";
   if (issues.length) aiShow("warn", "Please check", typeChosen ? issues : [...issues, pick], "");
-  else if (!typeChosen) aiShow("warn", `Recognised ${scanned.length} ${scanned.length === 1 ? "unit" : "units"} ✓`, ["Now choose “What happened?” at the top: delivery to a customer, return from a customer, received from the supplier…"], "");
+  else if (!typeChosen) aiShow("warn", `Recognised ${scanned.length} ${scanned.length === 1 ? "unit" : "units"} ✓`, ["Select the type of move below."], "");
   else aiShow("ok", `Recognised ${scanned.length} ${scanned.length === 1 ? "unit" : "units"} ✓`, [], `Check the models and numbers${TYPES[draftType].cust ? ", write the customer" : ""} and press “Save”. You can scan more labels.`);
   renderScan();
 }
@@ -766,7 +798,7 @@ $("xlsBtn").onclick = async () => {
   } catch { return toast("Could not load the Excel tool. Check the internet."); }
   const rows = [];
   for (const m of [...moves].sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at)))
-    for (const i of m.move_items) rows.push({ Date: fmtD(m.date), Type: TYPES[m.type]?.long || m.type, Customer: lineCust(m, i), Waybill: m.waybill, Model: i.model, Units: Math.abs(i.qty), "Stock change": (TYPES[m.type]?.s || 0) * i.qty, Note: m.note, "Other materials": (m.extras || []).join("; "), "Entered by": whoOf(m), Serials: (m.serials || []).map((s) => s.serial).filter(Boolean).join(" ") });
+    for (const i of m.move_items) rows.push({ Date: fmtD(m.date), Type: TYPES[m.type]?.long || m.type, Customer: lineCust(m, i), Waybill: m.waybill, Model: i.model, Units: Math.abs(i.qty), "Stock change": m.cancelled_at ? 0 : (TYPES[m.type]?.s || 0) * i.qty, Note: m.note, "Other materials": (m.extras || []).join("; "), "Entered by": whoOf(m), Status: m.cancelled_at ? `Cancelled by ${nameOf(m.cancelled_by)} ${fmtDT(m.cancelled_at)}${m.cancel_reason ? " – " + m.cancel_reason : ""}` : "", Serials: (m.serials || []).map((s) => s.serial).filter(Boolean).join(" ") });
   const st = stockMap(), wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Moves");
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(models.map((m) => ({ Model: m.code, Group: m.grp, BTU: m.btu || "", "Set code": m.set_code || "", Indoor: m.indoor || "", Outdoor: m.outdoor || "", Active: m.active ? "Yes" : "No", Stock: st[m.code] || 0 }))), "Stock");
@@ -898,6 +930,18 @@ $("pwForm").addEventListener("submit", async (e) => {
   } catch (err) { $("pwErr").textContent = err.message; }
 });
 
+// ---------- text size (kept on this device) ----------
+function applyZoom(z) {
+  z = [0.9, 1, 1.15, 1.3].includes(+z) ? +z : 1;
+  document.body.style.zoom = z === 1 ? "" : String(z);
+  document.querySelectorAll(".tsize [data-zoom]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.zoom === z)));
+}
+applyZoom(localStorage.getItem("wp-zoom") || 1);
+document.querySelector(".tsize").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-zoom]"); if (!b) return;
+  e.stopPropagation(); localStorage.setItem("wp-zoom", b.dataset.zoom); applyZoom(b.dataset.zoom);
+});
+
 // ---------- menu, sign out ----------
 function closeMenu() { $("menu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); }
 $("menuBtn").onclick = (e) => { e.stopPropagation(); const o = $("menu").hidden; $("menu").hidden = !o; $("menuBtn").setAttribute("aria-expanded", String(o)); };
@@ -956,7 +1000,7 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
 
 // ---------- "New version" bar ----------
-const APP_VERSION = "21";
+const APP_VERSION = "22";
 async function checkVersion() {
   try {
     const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });

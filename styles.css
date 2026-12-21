@@ -216,3 +216,32 @@ dialog form { padding: 18px; }
 /* "What happened?" not chosen yet */
 #dType.need { outline: 3px solid #f0a020; outline-offset: 6px; border-radius: 12px; background: #fff7e6; }
 #dType.need legend::after { content: " ← please choose"; color: #9a5b00; font-weight: 700; }
+
+/* dialog header */
+.dwho { margin: 2px 0 0; color: var(--mute); font-size: .9rem; }
+.xbtn { width: 40px; height: 40px; min-height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--bg); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.xbtn:hover { background: var(--line); }
+.xbtn .ic { margin: 0; width: 20px; height: 20px; }
+.dhead { align-items: flex-start; }
+/* type of move still to be chosen: quiet, professional */
+#dType.need { outline: none; background: none; border-left: 3px solid #d68a00; padding-left: 10px; border-radius: 0; }
+#dType.need legend::after { content: "  · required"; color: #9a5b00; font-weight: 600; font-size: .85em; }
+/* menu: who is signed in, text size */
+.menuwho { margin: 0; padding: 10px 14px 8px; color: var(--mute); font-size: .88rem; border-bottom: 1px solid var(--line); }
+.tsize { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.tsize span { flex: 1; color: var(--ink); white-space: nowrap; margin-right: 8px; }
+.tsize button { min-height: 36px; width: 36px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--brand); font-weight: 700; }
+.tsize button:nth-of-type(1) { font-size: .8rem; } .tsize button:nth-of-type(2) { font-size: 1rem; }
+.tsize button:nth-of-type(3) { font-size: 1.2rem; } .tsize button:nth-of-type(4) { font-size: 1.4rem; }
+.tsize button[aria-pressed="true"] { background: var(--brand); color: #fff; border-color: var(--brand); }
+/* cancelled move: stays in the history, faded and clearly marked */
+.mv.cancelled { background: repeating-linear-gradient(135deg, #f6f7f8 0 10px, #eef0f2 10px 20px); border-style: dashed; border-color: #c9cfd4; }
+.mv.cancelled .d, .mv.cancelled .t, .mv.cancelled ul, .mv.cancelled .meta, .mv.cancelled .ser, .mv.cancelled details, .mv.cancelled > div > div:not(.cxline) { opacity: .5; }
+.mv.cancelled ul { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.mv.cancelled .t { background: #cfd5da !important; color: #4a5660 !important; }
+.cxbadge { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; padding: 2px 8px; border-radius: 8px; border: 1.5px solid var(--red); color: var(--red); font-size: .8rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; background: #fff; }
+.cxbadge .ic { margin: 0; width: 14px; height: 14px; }
+.mv.cancelled .cxline { opacity: 1; color: var(--red); font-size: .9rem; font-weight: 600; margin-top: 4px; }
+.cxline .ic { margin-right: .3em; }
+button.danger { background: var(--red); color: #fff; border-color: var(--red); }
+button.danger-t { color: var(--mute); font-size: .8rem; }

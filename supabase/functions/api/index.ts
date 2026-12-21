@@ -108,9 +108,10 @@ async function pushTo(userIds: string[], payload: Record<string, unknown>) {
 
 const TYPE_TEXT: Record<string, string> = { out: "Delivery", in: "Received", ret: "Customer return", back: "Returned to supplier", adj: "Correction" };
 
-async function notify(me: { id: string; display_name: string; role: string }, moveId: string, isEdit: boolean, codes: string[] = []) {
+async function notify(me: { id: string; display_name: string; role: string }, moveId: string, isEdit: boolean, codes: string[] = [], isCancel = false) {
   const { data: mv } = await admin.from("moves").select("*, move_items(model, qty, customer)").eq("id", moveId).maybeSingle();
-  if (!mv || (mv.created_by !== me.id && mv.edited_by !== me.id && me.role !== "admin")) return { sent: 0 };
+  if (!mv || (mv.created_by !== me.id && mv.edited_by !== me.id && mv.cancelled_by !== me.id && me.role !== "admin")) return { sent: 0 };
+  if (isCancel && !mv.cancelled_at) return { sent: 0 };
   const { data: people } = await admin.from("profiles").select("id, role, perms").eq("active", true);
   const wants = (p: { perms: Record<string, unknown> }, k: string) => p.perms?.[k] !== false;
   const others = (people ?? []).filter((p) => p.id !== me.id && wants(p, "notify_moves")).map((p) => p.id);
@@ -121,8 +122,8 @@ async function notify(me: { id: string; display_name: string; role: string }, mo
     (extras.length ? ` + other materials: ${extras.slice(0, 2).join(", ")}${extras.length > 2 ? ` and ${extras.length - 2} more` : ""}` : "");
   let sent = await pushTo(others, {
     kind: "move", from: me.display_name, edit: isEdit,
-    title: isEdit ? `${me.display_name} changed a move` : `New move from ${me.display_name}`,
-    body: `${TYPE_TEXT[mv.type] ?? mv.type}${mv.waybill ? " · " + mv.waybill : ""}: ${what}`,
+    title: isCancel ? `${me.display_name} cancelled a move` : isEdit ? `${me.display_name} changed a move` : `New move from ${me.display_name}`,
+    body: `${isCancel ? "Cancelled – " : ""}${TYPE_TEXT[mv.type] ?? mv.type}${mv.waybill ? " · " + mv.waybill : ""}: ${what}${isCancel && mv.cancel_reason ? " (" + mv.cancel_reason + ")" : ""}`,
     tag: "moves-" + me.id,
   });
   // a scanned unit label carried a model code that is not one of ours (e.g. another brand)
@@ -166,7 +167,7 @@ Deno.serve(async (req) => {
     const me = await caller(req);
     if (!me) return fail("Please sign in again.", 401);
     if (action === "vapid_key") return json({ publicKey: (await vapid()).publicKey });
-    if (action === "notify") return json(await notify(me, b.move_id, !!b.edit, (b as unknown as { codes?: string[] }).codes ?? []));
+    if (action === "notify") return json(await notify(me, b.move_id, !!b.edit, (b as unknown as { codes?: string[] }).codes ?? [], !!(b as unknown as { cancel?: boolean }).cancel));
     if (action === "test_push") return json({ sent: await pushTo([me.id], { kind: "test", title: "Notifications are on ✔", body: "You will be told about new moves and low stock.", tag: "test" }) });
     if (me.role !== "admin") return fail("Only the owner can do this.", 403);
     if (action === "create_user") return await makeUser(b, b.role === "admin" ? "admin" : "staff");

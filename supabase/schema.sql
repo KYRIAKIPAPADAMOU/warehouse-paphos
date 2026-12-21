@@ -306,3 +306,26 @@ create policy "waybills add" on storage.objects for insert to authenticated
   with check (bucket_id = 'waybills' and (select private.can_use()) and owner_id = ((select auth.uid()))::text);
 create policy "waybills admin delete" on storage.objects for delete to authenticated
   using (bucket_id = 'waybills' and (select private.is_admin()));
+
+-- ===== Last seen, cancelled moves =====
+alter table public.profiles add column if not exists last_seen_at timestamptz;
+grant select (last_seen_at), update (last_seen_at) on public.profiles to authenticated;
+alter table public.moves add column if not exists cancelled_at timestamptz,
+  add column if not exists cancelled_by uuid references auth.users(id),
+  add column if not exists cancel_reason text not null default '';
+grant select (cancelled_at, cancelled_by, cancel_reason), update (cancelled_at, cancelled_by, cancel_reason) on public.moves to authenticated;
+create or replace view public.stock with (security_invoker = true) as
+ select i.model, (sum(i.qty * case m.type when 'out' then -1 when 'back' then -1 else 1 end))::integer as qty
+   from public.move_items i join public.moves m on m.id = i.move_id
+  where m.cancelled_at is null
+  group by i.model;
+create or replace function public.cancel_move(p_id uuid, p_reason text default '') returns void
+language plpgsql security invoker set search_path to '' as $$
+begin
+  update public.moves set cancelled_at = now(), cancelled_by = (select auth.uid()), cancel_reason = left(coalesce(p_reason, ''), 200)
+   where id = p_id and cancelled_at is null;
+  if not found then raise exception 'not allowed or already cancelled'; end if;
+end $$;
+revoke execute on function public.cancel_move(uuid, text) from public, anon;
+grant execute on function public.cancel_move(uuid, text) to authenticated;
+-- save_move: a cancelled move cannot be edited (update ... where id = p_id and cancelled_at is null)

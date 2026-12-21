@@ -250,12 +250,25 @@ dialog { max-width: calc(96vw / var(--z, 1)); max-height: calc(94dvh / var(--z, 
 .dhead { position: sticky; top: 0; background: #fff; z-index: 5; }
 
 /* small windows: Settings, and where to take the label photo from */
-dialog.sheet[open] { position: fixed; inset: 12px; width: auto; height: fit-content; max-width: 420px; max-height: none; border-radius: 16px; margin: auto; overflow: auto; }
+dialog.sheet[open] { position: fixed; inset: 12px; width: auto; height: fit-content; max-width: 420px; max-height: calc(100dvh / var(--z, 1) - 24px); border-radius: 16px; margin: auto; overflow: auto; }
 .sheetin { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .sheetin h2 { margin: 6px 0 4px; }
-.prefrow { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 8px; border-bottom: 1px solid var(--line); }
-.preflbl { font-weight: 700; color: var(--ink); }
+.preflbl { font-weight: 600; color: var(--ink); font-size: .95rem; }
 .tsize { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.seg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.seg2 button { min-height: 44px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font-weight: 600; }
+.seg2 button[aria-pressed="true"] { border-color: var(--brand); background: #eef1fa; box-shadow: inset 0 0 0 1px var(--brand); color: var(--brand); }
+.seg2 button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.seg2 button.danger { background: #c62828; border-color: #c62828; color: #fff; }
+.seg2 button[hidden] { display: none; }
+.seg2:has(> button[hidden]) { grid-template-columns: 1fr; }
+.psec { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.psec h3 { margin: 0; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.psec p { margin: 0; }
+.pacc { display: flex; flex-direction: column; }
+.pacc span { color: var(--mute); font-size: .9rem; }
+.tsize button { min-height: 56px !important; }
+
 .tsize button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 62px; padding: 6px 4px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font-weight: 600; font-size: .85rem; }
 .tsize button b { color: var(--brand); line-height: 1; }
 .tsize button:nth-child(1) b { font-size: 1rem; } .tsize button:nth-child(2) b { font-size: 1.25rem; } .tsize button:nth-child(3) b { font-size: 1.5rem; }

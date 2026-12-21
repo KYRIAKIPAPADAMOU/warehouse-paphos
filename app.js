@@ -2,7 +2,7 @@
 "use strict";
 (() => {
 const CFG = window.WP_CONFIG;
-const APP_VERSION = "30"; // also in index.html (meta app-version), version.json and sw.js
+const APP_VERSION = "31"; // also in index.html (meta app-version), version.json and sw.js
 // the page and the code must be the same version; if the phone kept an older page, fetch it fresh once
 {
   const pv = document.querySelector('meta[name="app-version"]')?.content, cv = APP_VERSION;
@@ -122,9 +122,10 @@ async function start() {
     showLogin(p && !p.active ? "This account is switched off. Please ask the administrator." : (error ? "Could not connect. Check the internet and try again." : "This account has no access. Please ask the administrator."));
     return;
   }
-  me = p;
+  me = p; myUser = (session.user.email || "").split("@")[0];
   setMe();
   await loadAll();
+  selectTab(startTab());
 }
 function setMe() {
   $("whoBox").hidden = false; $("whoName").textContent = me.display_name; $("menuWho").textContent = "Signed in as " + me.display_name;
@@ -133,7 +134,7 @@ function setMe() {
 }
 
 // ---------- no internet: show the last stock and moves this phone saw (read only) ----------
-let offline = false;
+let offline = false, myUser = "";
 const cacheKey = (uid) => "wp-cache-" + uid;
 function readCache(uid) { try { return JSON.parse(localStorage.getItem(cacheKey(uid)) || "null"); } catch { return null; } }
 function saveCache() {
@@ -430,20 +431,24 @@ function selectTab(t) {
 }
 document.querySelector(".tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) selectTab(b.dataset.tab); });
 // the logo / title takes you back to the start page
-function goHome() { closeMenu(); if (!$("main").hidden) selectTab("stock"); window.scrollTo({ top: 0, behavior: "smooth" }); }
+const startTab = () => (localStorage.getItem("wp-start") === "moves" ? "moves" : "stock");
+function goHome() { closeMenu(); if (!$("main").hidden) selectTab(startTab()); window.scrollTo({ top: 0, behavior: "smooth" }); }
 document.querySelector(".brand").addEventListener("click", goHome);
 document.querySelector(".brand").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goHome(); } });
 
 // ---------- move editor ----------
 function modelOptions(sel) {
   let h = '<option value="">Choose model…</option>', g = null;
+  const opt = (m, txt) => `<option value="${esc(m.code)}"${m.code === sel ? " selected" : ""}>${esc(txt)}</option>`;
   for (const m of models) {
-    if (!m.active && m.code !== sel) continue;
+    if ((!m.active && m.code !== sel) || m.part_of) continue;
     if (m.grp !== g) { if (g !== null) h += "</optgroup>"; g = m.grp; h += `<optgroup label="${esc(grpName(g))}">`; }
-    const extra = m.part_of ? (m.part === "in" ? " – indoor only" : " – outdoor only") : m.btu ? ` – ${m.btu / 1000}k BTU` : "";
-    h += `<option value="${esc(m.code)}"${m.code === sel ? " selected" : ""}>${esc(m.code + extra)}</option>`;
+    h += opt(m, m.btu ? `${m.code} – ${m.btu / 1000}k BTU` : m.code);
   }
-  return h + (g !== null ? "</optgroup>" : "");
+  if (g !== null) h += "</optgroup>";
+  const halves = models.filter((m) => m.part_of && (m.active || m.code === sel)).sort((a, b) => a.part_of.localeCompare(b.part_of) || a.part.localeCompare(b.part));
+  if (halves.length) h += `<optgroup label="Indoor or outdoor unit only">${halves.map((m) => opt(m, `${m.part_of} – ${m.part === "in" ? "indoor" : "outdoor"} only (${m.code})`)).join("")}</optgroup>`;
+  return h;
 }
 function setType(t, chosen = true) {
   draftType = t; typeChosen = chosen;
@@ -473,7 +478,7 @@ function addLine(it = {}) {
   setType(draftType, typeChosen);
   return div;
 }
-$("addLine").onclick = () => { addLine().querySelector("select").focus(); };
+$("addLine").onclick = () => { addLine(); };
 $("lines").addEventListener("click", (e) => { if (e.target.closest(".rm")) { const all = $("lines").children; if (all.length > 1) e.target.closest(".line").remove(); else { all[0].querySelector("select").value = ""; } checkStock(); } });
 $("lines").addEventListener("input", checkStock);
 $("lines").addEventListener("change", checkStock);
@@ -519,7 +524,6 @@ function openMove(m = null, type = "out", quiet = false) {
   else addLine();
   checkStock();
   if (!$("dlg").open) $("dlg").showModal();
-  if (!m && !quiet) $("lines").querySelector("select").focus();
 }
 $("newBtn").onclick = () => { if (needNet()) return; queue = []; openMove(); };
 $("dClose").onclick = $("dCancel").onclick = () => { reading?.abort(); $("dlg").close(); };
@@ -1066,10 +1070,11 @@ document.querySelector(".tsize")?.addEventListener("click", (e) => {
 function closeMenu() { $("menu").hidden = true; $("menuBtn").setAttribute("aria-expanded", "false"); }
 $("menuBtn").onclick = (e) => { e.stopPropagation(); const o = $("menu").hidden; $("menu").hidden = !o; $("menuBtn").setAttribute("aria-expanded", String(o)); };
 document.addEventListener("click", (e) => { if (!e.target.closest("#menu")) closeMenu(); });
-$("outBtn").onclick = async () => {
+$("outBtn").onclick = () => { closeMenu(); $("outDlg").showModal(); };
+$("outGo").onclick = async () => {
+  $("outGo").disabled = true;
   try { localStorage.removeItem("wp-last-uid"); if (me) localStorage.removeItem(cacheKey(me.id)); } catch {}
-  closeMenu();
-  try { const reg = await navigator.serviceWorker?.getRegistration(); const sub = await reg?.pushManager?.getSubscription(); if (sub) { await sb.from("push_subscriptions").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe(); } } catch { /* */ }
+  await pushUnsub();
   await sb.auth.signOut(); location.reload();
 };
 
@@ -1088,8 +1093,14 @@ function showInstallBar() {
   $("ibNo").onclick = () => { $("installBar").hidden = true; localStorage.setItem("wp-install-hide", "1"); };
 }
 async function doInstall() { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("installBtn").hidden = true; $("installBar").hidden = true; }
-$("installBtn").onclick = () => { closeMenu(); doInstall(); };
-$("prefBtn").onclick = () => { closeMenu(); $("prefDlg").showModal(); };
+$("installBtn").onclick = () => { $("prefDlg").close(); doInstall(); };
+function fillPrefs() {
+  $("pName").textContent = me.display_name;
+  $("pUser").textContent = (myUser ? "User name: " + myUser + " · " : "") + (me.role === "admin" ? "Administrator" : "Staff");
+  const st = startTab(); $("pStart").querySelectorAll("[data-start]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.start === st)));
+}
+$("prefBtn").onclick = () => { closeMenu(); fillPrefs(); $("prefDlg").showModal(); };
+$("pStart").addEventListener("click", (e) => { const b = e.target.closest("[data-start]"); if (!b) return; localStorage.setItem("wp-start", b.dataset.start); fillPrefs(); });
 document.querySelectorAll("dialog.sheet").forEach((d) => {
   d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close]")) d.close(); }); // tap outside or ✕ closes
 });
@@ -1115,8 +1126,17 @@ async function enablePush(quiet = false) {
     return true;
   } catch (err) { if (!quiet) toast("Could not turn on notifications: " + err.message, 7000); return false; }
 }
-function updatePushBtn(on) { $("pushBtn").querySelector("span").textContent = on ? "Notifications are on (send test)" : "Turn on notifications"; }
-$("pushBtn").onclick = () => { closeMenu(); $("prefDlg").close(); enablePush(false); };
+function updatePushBtn(on) {
+  $("pushBtn").textContent = on ? "Send a test" : "Turn on"; $("pushBtn").classList.toggle("on", !on);
+  $("pushOff").hidden = !on;
+  $("pushTxt").textContent = on ? "On for this device." : "New moves and low stock, on this device.";
+}
+updatePushBtn(false);
+$("pushBtn").onclick = () => { $("prefDlg").close(); enablePush(false); };
+async function pushUnsub() {
+  try { const reg = await navigator.serviceWorker?.getRegistration(); const sub = await reg?.pushManager?.getSubscription(); if (sub) { await sb.from("push_subscriptions").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe(); } } catch { /* */ }
+}
+$("pushOff").onclick = async () => { await pushUnsub(); updatePushBtn(false); toast("Notifications are off on this device."); };
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});

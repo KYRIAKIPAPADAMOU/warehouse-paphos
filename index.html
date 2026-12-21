@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Europlumb's Warehouse in Paphos</title>
-<meta name="app-version" content="30">
+<meta name="app-version" content="31">
 <meta name="description" content="Stock and moves of Europlumb's warehouse in Paphos. Created by Kyriaki Papadamou.">
 <meta name="theme-color" content="#20357D">
 <link rel="manifest" href="manifest.webmanifest">
@@ -31,7 +31,6 @@
     <button class="ghost small" id="menuBtn" aria-haspopup="true" aria-expanded="false">Menu ▾</button>
     <div class="menu" id="menu" hidden>
       <p class="menuwho" id="menuWho"></p>
-      <button id="installBtn" hidden><i data-ic="download"></i>Install the app</button>
       <button id="prefBtn"><i data-ic="settings"></i>Settings</button>
       <button id="pwBtn"><i data-ic="key"></i>Change my password</button>
       <button id="outBtn"><i data-ic="logout"></i>Sign out</button>
@@ -205,12 +204,39 @@
 <dialog id="prefDlg" class="sheet" aria-labelledby="prefTitle">
   <div class="sheetin">
     <div class="dhead"><h2 id="prefTitle">Settings</h2><button type="button" class="xbtn" data-close aria-label="Close"><i data-ic="x"></i></button></div>
-    <div class="prefrow">
+
+    <section class="psec">
+      <h3>Account</h3>
+      <p class="pacc"><b id="pName"></b><span id="pUser"></span></p>
+    </section>
+
+    <section class="psec">
+      <h3>Display</h3>
       <span class="preflbl">Text size</span>
-      <div class="tsize" role="group" aria-label="Text size"><button type="button" data-zoom="0.9"><b>A</b>Small</button><button type="button" data-zoom="1"><b>A</b>Normal</button><button type="button" data-zoom="1.12"><b>A</b>Large</button></div>
-    </div>
-    <button type="button" class="prefbtn" id="pushBtn"><i data-ic="bell"></i><span>Turn on notifications</span></button>
-    <button type="button" class="prefbtn" id="verBtn"><i data-ic="refresh"></i><span>Check for updates<small id="verTxt"></small></span></button>
+      <div class="seg3 tsize" role="group" aria-label="Text size"><button type="button" data-zoom="0.9"><b>A</b>Small</button><button type="button" data-zoom="1"><b>A</b>Normal</button><button type="button" data-zoom="1.12"><b>A</b>Large</button></div>
+      <span class="preflbl">Open the app on</span>
+      <div class="seg2" id="pStart" role="group" aria-label="Open the app on"><button type="button" data-start="stock">Stock</button><button type="button" data-start="moves">Moves</button></div>
+    </section>
+
+    <section class="psec">
+      <h3>Notifications</h3>
+      <p class="muted small" id="pushTxt">New moves and low stock, on this device.</p>
+      <div class="seg2"><button type="button" id="pushBtn">Turn on</button><button type="button" id="pushOff" hidden>Turn off</button></div>
+    </section>
+
+    <section class="psec">
+      <h3>App</h3>
+      <button type="button" class="prefbtn" id="installBtn" hidden><i data-ic="download"></i><span>Install the app on this device</span></button>
+      <button type="button" class="prefbtn" id="verBtn"><i data-ic="refresh"></i><span>Check for updates<small id="verTxt"></small></span></button>
+    </section>
+  </div>
+</dialog>
+
+<dialog id="outDlg" class="sheet" aria-labelledby="outTitle">
+  <div class="sheetin">
+    <h2 id="outTitle">Sign out?</h2>
+    <p class="muted">You will need your user name and password to sign in again.</p>
+    <div class="seg2"><button type="button" data-close>Cancel</button><button type="button" class="danger" id="outGo">Sign out</button></div>
   </div>
 </dialog>
 

@@ -2,7 +2,17 @@
 "use strict";
 (() => {
 const CFG = window.WP_CONFIG;
-const $ = (id) => document.getElementById(id);
+const APP_VERSION = "29"; // also in index.html (meta app-version), version.json and sw.js
+// the page and the code must be the same version; if the phone kept an older page, fetch it fresh once
+{
+  const pv = document.querySelector('meta[name="app-version"]')?.content, cv = APP_VERSION;
+  if (pv !== cv && !sessionStorage.getItem("wp-fix-" + cv)) {
+    sessionStorage.setItem("wp-fix-" + cv, "1");
+    Promise.race([fetch("./", { cache: "reload" }).catch(() => {}), new Promise((ok) => setTimeout(ok, 3000))]).then(() => location.reload());
+  }
+}
+// a missing element (e.g. an older page still in the phone's cache) must never stop the whole app
+const $ = (id) => document.getElementById(id) || document.createElement("div");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const fmtD = (s) => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4) : "";
@@ -990,7 +1000,7 @@ function applyZoom(z) {
   document.querySelectorAll(".tsize [data-zoom]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.zoom === z)));
 }
 applyZoom(localStorage.getItem("wp-zoom") || 1);
-document.querySelector(".tsize").addEventListener("click", (e) => {
+document.querySelector(".tsize")?.addEventListener("click", (e) => {
   const b = e.target.closest("[data-zoom]"); if (!b) return;
   e.stopPropagation(); localStorage.setItem("wp-zoom", b.dataset.zoom); applyZoom(b.dataset.zoom);
 });
@@ -1058,7 +1068,6 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
 
 // ---------- "New version" bar ----------
-const APP_VERSION = "28";
 // returns "latest", "new" or "offline"
 async function checkVersion() {
   try {

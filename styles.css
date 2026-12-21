@@ -245,3 +245,5 @@ dialog form { padding: 18px; }
 .cxline .ic { margin-right: .3em; }
 button.danger { background: var(--red); color: #fff; border-color: var(--red); }
 button.danger-t { color: var(--mute); font-size: .8rem; }
+#verBtn span { display: inline-flex; flex-direction: column; }
+#verBtn small { color: var(--mute); font-size: .8rem; font-weight: 500; }

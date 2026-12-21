@@ -1,5 +1,5 @@
 // Warehouse in Paphos – service worker: offline shell + push notifications.
-const CACHE = "wp-v23";
+const CACHE = "wp-v24";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "config.js", "manifest.webmanifest", "icons/icon-192.png", "icons/favicon.png"];
 
 self.addEventListener("install", (e) => {

@@ -53,6 +53,7 @@ const ICONS = {
   calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
 };
 function ic(n) { return `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ""}</svg>`; }
@@ -1000,16 +1001,28 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
 
 // ---------- "New version" bar ----------
-const APP_VERSION = "23";
+const APP_VERSION = "24";
+// returns "latest", "new" or "offline"
 async function checkVersion() {
   try {
     const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
-    if (!r.ok) return;
+    if (!r.ok) return "offline";
     const v = await r.json();
-    if (String(v.version) === APP_VERSION) return;
+    if (String(v.version) === APP_VERSION) return "latest";
     $("updBar").hidden = false;
-  } catch { /* offline */ }
+    return "new";
+  } catch { return "offline"; }
 }
+$("footVer").textContent = "Version " + APP_VERSION;
+$("verTxt").textContent = "Version " + APP_VERSION;
+$("verBtn").addEventListener("click", async (e) => {
+  e.stopPropagation(); $("verTxt").textContent = "Checking…";
+  const r = await checkVersion();
+  $("verTxt").textContent = "Version " + APP_VERSION + (r === "latest" ? " · up to date ✓" : r === "new" ? " · update ready" : " · no internet");
+  if (r === "latest") toast(`You have the latest version (${APP_VERSION}).`);
+  else if (r === "new") { closeMenu(); window.scrollTo({ top: 0, behavior: "smooth" }); toast("A new version is ready – press “Update now”."); }
+  else toast("Could not check – no internet connection.");
+});
 $("updBtn").addEventListener("click", async () => {
   $("updBtn").disabled = true; $("updBtn").textContent = "Updating…";
   // never wait more than 3 seconds: on some phones these steps can hang

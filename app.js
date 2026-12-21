@@ -970,6 +970,7 @@ $("pwForm").addEventListener("submit", async (e) => {
 function applyZoom(z) {
   z = [0.9, 1, 1.15, 1.3].includes(+z) ? +z : 1;
   document.body.style.zoom = z === 1 ? "" : String(z);
+  document.documentElement.style.setProperty("--z", String(z));
   document.querySelectorAll(".tsize [data-zoom]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.zoom === z)));
 }
 applyZoom(localStorage.getItem("wp-zoom") || 1);
@@ -1037,7 +1038,7 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
 
 // ---------- "New version" bar ----------
-const APP_VERSION = "26";
+const APP_VERSION = "27";
 // returns "latest", "new" or "offline"
 async function checkVersion() {
   try {

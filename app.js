@@ -2,7 +2,7 @@
 "use strict";
 (() => {
 const CFG = window.WP_CONFIG;
-const APP_VERSION = "29"; // also in index.html (meta app-version), version.json and sw.js
+const APP_VERSION = "30"; // also in index.html (meta app-version), version.json and sw.js
 // the page and the code must be the same version; if the phone kept an older page, fetch it fresh once
 {
   const pv = document.querySelector('meta[name="app-version"]')?.content, cv = APP_VERSION;
@@ -45,6 +45,8 @@ let busy = false;
 let eans = {};           // EAN barcode -> { model, part, code }
 let scanned = [];        // unit labels scanned into the open move
 let scanDirty = false;   // scanned list changed in this dialog
+let halfAns = {};        // "CF35|in" -> "set" | "part": only one half of a unit was scanned
+let serFor = -1, typing = -1; // which scanned unit gets the serial photo / is typed by hand
 let via = "manual";      // how the open move was filled in: manual / file / scan
 let reading = null;      // AbortController of a reading in progress
 let readFile = null;     // the waybill file that was read: { blob, pdf }
@@ -273,7 +275,8 @@ function renderStock() {
   const st = stockMap(), old = $("showOld").checked;
   let h = "", g = null;
   for (const m of models) {
-    if (!m.active && !old) continue;
+    const q0 = st[m.code] || 0;
+    if ((!m.active || (m.part_of && !q0)) && !old) continue; // "indoor/outdoor only" cards show only when there are some
     if (m.grp !== g) { g = m.grp; h += `<div class="grp">${esc(grpName(g))}</div>`; }
     const q = st[m.code] || 0, isLow = m.active && !m.part_of && q <= low();
     const codes = [m.indoor && "in: " + m.indoor, m.outdoor && "out: " + m.outdoor].filter(Boolean).join(" · ");
@@ -502,7 +505,9 @@ function openMove(m = null, type = "out", quiet = false) {
   editing = m; $("dErr").textContent = ""; $("lines").innerHTML = "";
   aiReset(); via = m?.via || "manual"; scanDirty = false; readFile = null; $("dFile").hidden = true;
   $("dExtras").value = m ? (m.extras || []).join("\n") : "";
+  halfAns = {}; serFor = -1; typing = -1;
   scanned = m ? (m.serials || []).map((x) => ({ serial: x.serial, k: x.k, ean: x.ean, code: x.code, model: x.model || "", part: x.part || "" })) : [];
+  if (m) for (const h of halves()) { const pm = models.find((z) => z.part_of === h.mo && z.part === h.part); halfAns[h.mo + "|" + h.part] = pm && m.move_items.some((i) => i.model === pm.code) ? "part" : "set"; } // as it was saved
   renderScan();
   $("dTitle").textContent = m ? "Edit move" : "New move";
   $("dWho").textContent = (m ? "Changed by " : "Entered by ") + me.display_name;
@@ -526,7 +531,8 @@ $("moveForm").addEventListener("submit", async (e) => {
   const T = TYPES[draftType];
   const ls = readLines().filter((l) => l.model || l.customer);
   if (reading) return ($("dErr").textContent = "Please wait until the reading is finished, or press Stop.");
-  if (scanned.some((x) => !x.model && !isForeign(x))) return ($("dErr").textContent = "Please choose what each scanned label is (in the scanned list).");
+  if (scanned.some((x) => !x.model && !isForeign(x))) { $("halfBox").scrollIntoView({ behavior: "smooth", block: "center" }); return ($("dErr").textContent = "Please choose the model of each unit."); }
+  if (halfOpen().length) { $("halfBox").scrollIntoView({ behavior: "smooth", block: "center" }); return ($("dErr").textContent = "Please answer: full set or one part only."); }
   if (!typeChosen) { $("dType").scrollIntoView({ behavior: "smooth", block: "center" }); return ($("dErr").textContent = "Please select the type of move at the top."); }
   if (!$("dDate").value) return ($("dErr").textContent = "Please pick the date.");
   if (!ls.length) return ($("dErr").textContent = "Please choose at least one model.");
@@ -744,80 +750,133 @@ function soldSerials() {
   }
   return st;
 }
+const partName = (p) => (p === "in" ? "indoor" : "outdoor");
+// half units: model + part scanned more often than its other half
+function halves() {
+  const cnt = {};
+  for (const x of scanned) { if (!x.model) continue; const c = (cnt[x.model] ??= { in: 0, out: 0 }); c[x.part === "in" ? "in" : "out"]++; }
+  const out = [];
+  for (const [mo, c] of Object.entries(cnt)) { const sets = Math.min(c.in, c.out); for (const part of ["in", "out"]) if (c[part] > sets) out.push({ mo, part, n: c[part] - sets, sets }); }
+  return out;
+}
+const halfOpen = () => halves().filter((h) => !halfAns[h.mo + "|" + h.part]);
+function renderHalf() {
+  const box = $("halfBox"), ch = partChoices();
+  const unk = scanned.map((x, i) => [x, i]).filter(([x]) => !x.model && !isForeign(x));
+  const hs = halves();
+  let h = "";
+  for (const [x, i] of unk) h += `<div class="ask"><p><b>Unknown unit</b>${x.code ? " · " + esc(x.code) : ""}</p><select data-fix="${i}" aria-label="Model of this unit"><option value="">Choose the model…</option>${ch.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</select></div>`;
+  for (const x of hs) {
+    const k = x.mo + "|" + x.part, a = halfAns[k], pn = partName(x.part);
+    h += `<div class="ask${a ? "" : " open"}"><p><b>${esc(x.mo)}</b> – ${x.n === 1 ? "only the " + pn + " unit was scanned" : x.n + " " + pn + " units without their other part"}.</p>
+      <div class="seg"><button type="button" data-half="${esc(k)}" data-v="set" aria-pressed="${a === "set"}">Full set</button><button type="button" data-half="${esc(k)}" data-v="part" aria-pressed="${a === "part"}">${pn === "indoor" ? "Indoor" : "Outdoor"} unit only</button></div></div>`;
+  }
+  box.innerHTML = h; box.hidden = !h;
+}
 function renderScan() {
+  renderHalf();
   const box = $("scanBox"); box.hidden = !scanned.length;
   if (!scanned.length) { box.innerHTML = ""; return; }
-  const ch = partChoices(), sold = soldSerials();
-  box.innerHTML = `<b>Scanned units: ${scanned.length}</b>` + scanned.map((x, i) => {
-    const m = modelBy(x.model), s = sold[norm(x.serial)];
-    const warn = s && draftType === "out" ? `This serial has already left (${fmtD(s.date)}, ${s.customer || whoOf(s)})` : x.code && !byCode(x.code) ? `Code ${x.code} is not one of our models. Check the unit – the others will be told.` : "";
-    return `<div class="sl${!x.model || warn ? " bad" : ""}"><span><b>${x.model ? esc(x.model) + " · " + (x.part === "in" ? "indoor" : "outdoor") : "Unknown unit"}</b>${m?.btu ? " · " + esc(btuTxt(m.btu)) : ""}<br>${x.code ? esc(x.code) + " · " : ""}Serial: ${esc(x.serial || "—")}${warn ? `<br><span class="err">${ic("alert")}${esc(warn)}</span>` : ""}</span>` +
-      `<button type="button" class="ghost x" data-unscan="${i}" aria-label="Remove this unit">✕</button>` +
-      (x.model || isForeign(x) ? "" : `<select data-fix="${i}" aria-label="What is this unit?"><option value="">What is this? Choose once – it will be remembered…</option>${ch.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</select>`) + "</div>";
+  const sold = soldSerials(), open = box.querySelector("details")?.open;
+  const missing = scanned.filter((x) => !x.serial).length;
+  const rows = scanned.map((x, i) => {
+    const s = sold[norm(x.serial)];
+    const warn = s && draftType === "out" ? `Already delivered on ${fmtD(s.date)}${s.customer ? " (" + s.customer + ")" : ""}` : isForeign(x) ? `Code ${x.code} is not one of our models. The others will be told when you save.` : "";
+    const name = x.model ? `${esc(x.model)} · ${partName(x.part)}` : isForeign(x) ? esc(x.code) : "Unknown unit";
+    const ser = x.serial ? `<span class="sn">${esc(x.serial)}</span>`
+      : typing === i ? `<span class="sntype"><input data-sertxt="${i}" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Serial number"><button type="button" class="small primary" data-serok="${i}">OK</button></span>`
+      : `<span class="snno">No serial</span> <button type="button" class="small ghost" data-serphoto="${i}">${ic("camera")}Photo</button><button type="button" class="linkbtn" data-sertype="${i}">Type it</button>`;
+    return `<div class="sl${warn ? " bad" : ""}"><div><b>${name}</b><div>${ser}</div>${warn ? `<div class="err">${ic("alert")}${esc(warn)}</div>` : ""}</div><button type="button" class="linkbtn rm" data-unscan="${i}">Remove</button></div>`;
   }).join("");
+  box.innerHTML = `<details${open || typing >= 0 || scanned.some((x) => sold[norm(x.serial)] && draftType === "out") ? " open" : ""}><summary>Serial numbers (optional) · ${scanned.length - missing} of ${scanned.length}</summary>
+    <p class="muted small">Tip: photograph the white sticker with the barcode.</p>${rows}</details>`;
+  if (typing >= 0) box.querySelector("[data-sertxt]")?.focus();
 }
 function scanToLines() {
-  const cnt = {}, issues = [];
-  for (const x of scanned) { if (!x.model) continue; const c = (cnt[x.model] ??= { in: 0, out: 0 }); c[x.part === "in" ? "in" : "out"]++; }
   const lines = {};
-  for (const [mo, c] of Object.entries(cnt)) {
-    const sets = Math.min(c.in, c.out); if (sets) lines[mo] = (lines[mo] || 0) + sets;
-    for (const part of ["in", "out"]) {
-      const extra = c[part] - sets; if (!extra) continue;
-      const pm = models.find((z) => z.part_of === mo && z.part === part);
-      if (pm) lines[pm.code] = (lines[pm.code] || 0) + extra;
-      else { lines[mo] = lines[mo] || 0; issues.push(`${mo}: ${extra} ${part === "in" ? "indoor without outdoor" : "outdoor without indoor"}. Scan the other part too, or correct the number by hand.`); }
-    }
+  for (const x of scanned) if (x.model) lines[x.model] ??= 0;
+  for (const mo of Object.keys(lines)) { const c = scanned.filter((x) => x.model === mo); lines[mo] = Math.min(c.filter((x) => x.part === "in").length, c.filter((x) => x.part !== "in").length); }
+  for (const h of halves()) {
+    const a = halfAns[h.mo + "|" + h.part];
+    if (a === "set") lines[h.mo] += h.n;
+    else if (a === "part") { const pm = models.find((z) => z.part_of === h.mo && z.part === h.part); if (pm) lines[pm.code] = (lines[pm.code] || 0) + h.n; else lines[h.mo] += h.n; }
   }
-  const ent = Object.entries(lines);
-  if (ent.length) {
-    const cust = readLines().map((l) => l.customer).find(Boolean) || "";
-    $("lines").innerHTML = "";
-    for (const [model, qty] of ent) addLine({ model, qty: qty || 1, customer: cust });
-  }
+  const ent = Object.entries(lines).filter(([, q]) => q > 0);
+  const cust = readLines().map((l) => l.customer).find(Boolean) || "";
+  $("lines").innerHTML = "";
+  for (const [model, qty] of ent) addLine({ model, qty, customer: cust });
+  if (!ent.length) addLine();
   checkStock();
-  return issues;
+}
+function foundText() {
+  const parts = [];
+  const byMo = {};
+  for (const x of scanned) if (x.model) (byMo[x.model] ??= []).push(x.part);
+  for (const [mo, ps] of Object.entries(byMo)) {
+    const i = ps.filter((p) => p === "in").length, o = ps.length - i, sets = Math.min(i, o);
+    if (sets) parts.push(`${mo} ${sets === 1 ? "set" : sets + " sets"}`);
+    if (i > sets) parts.push(`${mo} indoor${i - sets > 1 ? " × " + (i - sets) : ""}`);
+    if (o > sets) parts.push(`${mo} outdoor${o - sets > 1 ? " × " + (o - sets) : ""}`);
+  }
+  return parts.join(", ");
 }
 function afterScan(extra) {
-  const issues = [...extra, ...scanToLines()];
-  const unk = scanned.filter((x) => !x.model && !isForeign(x)).length;
-  const odd = scanned.filter(isForeign).map((x) => x.code);
-  if (odd.length) issues.unshift(`Not one of our models: ${[...new Set(odd)].join(", ")}. It is not counted in stock, and the others will be told when you save.`);
-  if (unk) issues.unshift(`${unk === 1 ? "1 label was" : unk + " labels were"} not recognised. Choose what ${unk === 1 ? "it is" : "they are"} from the list below.`);
-  const pick = "Select the type of move below.";
-  if (issues.length) aiShow("warn", "Please check", typeChosen ? issues : [...issues, pick], "");
-  else if (!typeChosen) aiShow("warn", `Recognised ${scanned.length} ${scanned.length === 1 ? "unit" : "units"} ✓`, ["Select the type of move below."], "");
-  else aiShow("ok", `Recognised ${scanned.length} ${scanned.length === 1 ? "unit" : "units"} ✓`, [], `Check the models and numbers${TYPES[draftType].cust ? ", write the customer" : ""} and press “Save”. You can scan more labels.`);
+  scanToLines();
+  const f = foundText(), unk = scanned.filter((x) => !x.model && !isForeign(x)).length;
+  const list = [...extra];
+  if (f && unk) list.unshift(`${unk === 1 ? "1 unit" : unk + " units"} not recognised – choose the model below.`);
+  if (!scanned.length) aiShow("warn", "No label found", list.length ? list : ["Take the photo close to the white sticker with the barcode."], "");
+  else if (list.length) aiShow("warn", f ? "Found: " + f : "Please choose the model below", list, "");
+  else aiShow("ok", "Found: " + f, [], "");
   renderScan();
 }
-// first ask where the photo comes from (phones); on a computer go straight to choosing a file
-const touch = matchMedia("(pointer: coarse)").matches;
-function askSource() {
-  if (!touch) { $("scanIn").value = ""; $("scanIn").click(); return; }
-  $("srcDlg").showModal();
-}
-$("scanBtn").onclick = () => { if (needNet()) return; askSource(); };
-$("dScan").onclick = () => askSource();
-$("srcCam").onclick = () => { $("srcDlg").close(); $("scanCam").value = ""; $("scanCam").click(); };
-$("srcLib").onclick = () => { $("srcDlg").close(); $("scanIn").value = ""; $("scanIn").click(); };
-function gotScanPhotos(input) {
-  const fs = [...(input.files || [])]; if (!fs.length) return;
+// the phone itself offers: take a photo, photo library or files
+function pickLabels() { $("scanIn").value = ""; $("scanIn").click(); }
+$("scanBtn").onclick = () => { if (needNet()) return; pickLabels(); };
+$("dScan").onclick = pickLabels;
+$("scanIn").onchange = () => {
+  const fs = [...($("scanIn").files || [])]; if (!fs.length) return;
   if (!$("dlg").open) { queue = []; openMove(null, "out", true); setType(draftType, false); via = "scan"; } // the move opens only once there is a photo
   scanFiles(fs);
-}
-$("scanIn").onchange = () => gotScanPhotos($("scanIn"));
-$("scanCam").onchange = () => gotScanPhotos($("scanCam"));
-$("scanBox").addEventListener("click", (e) => { const b = e.target.closest("[data-unscan]"); if (!b) return; scanned.splice(+b.dataset.unscan, 1); scanDirty = true; afterScan([]); });
-$("scanBox").addEventListener("change", (e) => {
+};
+$("halfBox").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-half]"); if (!b) return;
+  halfAns[b.dataset.half] = b.dataset.v; scanDirty = true; scanToLines(); renderHalf();
+});
+$("halfBox").addEventListener("change", (e) => {
   const i = e.target.dataset.fix; if (i === undefined || !e.target.value) return;
   const [mo, part] = e.target.value.split("|"), x = scanned[+i];
   for (const y of scanned) if (y === x || (x.ean && y.ean === x.ean && !y.model)) { y.model = mo; y.part = part; y.learn = !!y.ean; }
   scanDirty = true; afterScan([]);
 });
+function setSerial(i, v) {
+  v = String(v || "").trim().toUpperCase().replace(/\s+/g, " ");
+  if (!v) return false;
+  if (scanned.some((y, j) => j !== i && norm(y.serial) === norm(v))) { toast("This serial is already in the list."); return false; }
+  scanned[i].serial = v; scanDirty = true; typing = -1; renderScan(); return true;
+}
+$("scanBox").addEventListener("click", (e) => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.unscan !== undefined) { scanned.splice(+t.dataset.unscan, 1); typing = -1; scanDirty = true; afterScan([]); }
+  else if (t.dataset.sertype !== undefined) { typing = +t.dataset.sertype; renderScan(); }
+  else if (t.dataset.serok !== undefined) setSerial(+t.dataset.serok, $("scanBox").querySelector("[data-sertxt]")?.value);
+  else if (t.dataset.serphoto !== undefined) { serFor = +t.dataset.serphoto; $("serCam").value = ""; $("serCam").click(); }
+});
+$("scanBox").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.dataset.sertxt !== undefined) { e.preventDefault(); setSerial(+e.target.dataset.sertxt, e.target.value); } });
+$("serCam").onchange = async () => {
+  const f = $("serCam").files?.[0], i = serFor; if (!f || i < 0 || !scanned[i]) return;
+  const btn = $("scanBox").querySelector(`[data-serphoto="${i}"]`); if (btn) { btn.disabled = true; btn.textContent = "Reading…"; }
+  try {
+    const x = await prepare(f, 1800);
+    const r = await callReader("labels", [{ type: x.type, data: x.data }]);
+    const l = (Array.isArray(r?.labels) ? r.labels : []).find((z) => typeof z.serial === "string" && z.serial.trim());
+    if (!l || !setSerial(i, l.serial)) { if (!l) toast("The serial could not be read. Try closer, or type it."); renderScan(); }
+  } catch { toast("The serial could not be read. Try again, or type it."); renderScan(); }
+};
 
 async function scanFiles(fs) {
   const extra = [];
-  if (fs.length > 6) { extra.push(`Only the first 6 photos were read. Scan the others separately.`); fs = fs.slice(0, 6); }
+  if (fs.length > 6) { extra.push("Only the first 6 photos were read. Add the others separately."); fs = fs.slice(0, 6); }
   if (via === "manual" && !editing) via = "scan";
   aiBusy(fs.length === 1 ? "Reading the label…" : `Reading ${fs.length} photos…`, "This usually takes 10–30 seconds.");
   reading?.abort(); const ctl = new AbortController(); reading = ctl;
@@ -833,22 +892,20 @@ async function scanFiles(fs) {
       const serial = typeof l.serial === "string" ? l.serial.trim().toUpperCase().replace(/\s+/g, " ") : "";
       const ean = String(l.ean || "").replace(/\D/g, ""), k = typeof l.k === "string" ? l.k.trim().toUpperCase() : "", code = typeof l.model_code === "string" ? l.model_code.trim().toUpperCase() : "";
       if (!serial && !ean && !k && !code) continue;
-      if (serial && have.has(norm(serial))) { extra.push(`Serial ${serial} was already scanned. It counts once.`); continue; }
+      if (serial && have.has(norm(serial))) { extra.push(`Serial ${serial} is already in the list.`); continue; }
       if (serial) have.add(norm(serial));
       let hit = byCode(code) || (ean && eans[ean] ? { model: eans[ean].model, part: eans[ean].part } : null);
       if (!hit && ean) { const same = scanned.find((y) => y.ean === ean && y.model); if (same) hit = { model: same.model, part: same.part }; }
-      if (!serial) extra.push("On one label the serial could not be read. Take a clearer photo, or keep it without a serial.");
       scanned.push({ serial, ean, k, code, model: hit?.model || "", part: hit?.part || (l.part === "indoor" ? "in" : l.part === "outdoor" ? "out" : ""), learn: !hit && !!ean });
       added++;
     }
-    for (const p of Array.isArray(r?.problems) ? r.problems : []) if (typeof p === "string" && p.trim()) extra.push(p.trim());
-    if (!added) extra.push("No label was found in the photo. Take the photo close to the white sticker with the barcodes.");
+    if (!added) extra.push("No label was found in this photo. Take it close to the white sticker with the barcode.");
     if (added) scanDirty = true;
     afterScan(extra);
   } catch (e) {
     if (reading === ctl) reading = null;
     if (!$("dlg").open || ctl.signal.aborted) { if ($("dlg").open) aiShow("warn", "Reading stopped.", [], ""); return; }
-    aiShow("warn", "Could not read the label", [e.message, "You can fill in models and numbers by hand."], "");
+    aiShow("warn", "Could not read the label", [e.message, "You can choose the model and number by hand."], "");
   }
 }
 

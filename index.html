@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Europlumb's Warehouse in Paphos</title>
-<meta name="app-version" content="29">
+<meta name="app-version" content="30">
 <meta name="description" content="Stock and moves of Europlumb's warehouse in Paphos. Created by Kyriaki Papadamou.">
 <meta name="theme-color" content="#20357D">
 <link rel="manifest" href="manifest.webmanifest">
@@ -94,7 +94,7 @@
     </div>
     <input type="file" id="wbIn" accept="image/*,application/pdf" multiple hidden>
     <input type="file" id="scanIn" accept="image/*" multiple hidden>
-    <input type="file" id="scanCam" accept="image/*" capture="environment" hidden>
+    <input type="file" id="serCam" accept="image/*" capture="environment" hidden>
 
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="stock" aria-selected="true">Stock</button>
@@ -182,6 +182,7 @@
       <label id="dWayL">Waybill number<input id="dWay" autocomplete="off"></label>
     </div>
     <h3>Units</h3>
+    <div class="halfbox" id="halfBox" hidden></div>
     <div id="lines"></div>
     <div class="row gap">
       <button type="button" class="ghost" id="addLine"><i data-ic="plus"></i>Add another line</button>
@@ -210,14 +211,6 @@
     </div>
     <button type="button" class="prefbtn" id="pushBtn"><i data-ic="bell"></i><span>Turn on notifications</span></button>
     <button type="button" class="prefbtn" id="verBtn"><i data-ic="refresh"></i><span>Check for updates<small id="verTxt"></small></span></button>
-  </div>
-</dialog>
-
-<dialog id="srcDlg" class="sheet" aria-labelledby="srcTitle">
-  <div class="sheetin">
-    <div class="dhead"><h2 id="srcTitle">Scan unit labels</h2><button type="button" class="xbtn" data-close aria-label="Close"><i data-ic="x"></i></button></div>
-    <button type="button" class="prefbtn big" id="srcCam"><i data-ic="camera"></i><span>Take a photo<small>Opens the camera</small></span></button>
-    <button type="button" class="prefbtn big" id="srcLib"><i data-ic="image"></i><span>Choose a photo or file<small>From your photos or files</small></span></button>
   </div>
 </dialog>
 

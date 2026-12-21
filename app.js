@@ -54,6 +54,7 @@ const ICONS = {
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
   refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  wifioff: '<path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2-1.43"/><path d="M2 8.82a15 15 0 0 1 4.18-2.65"/><path d="M22 8.82a15 15 0 0 0-11.29-3.76"/><path d="m2 2 20 20"/>',
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
 };
 function ic(n) { return `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ""}</svg>`; }
@@ -94,20 +95,49 @@ function show(id) { for (const s of ["login", "setup", "closed", "main"]) $(s).h
 
 // ---------- start ----------
 async function start() {
-  const { data: { session } } = await sb.auth.getSession();
-  if (!session) return showLogin();
+  const { data: { session }, error: se } = await sb.auth.getSession();
+  if (!session) {
+    const lu = localStorage.getItem("wp-last-uid"); // sign-in could not be renewed without internet
+    if ((se || !navigator.onLine) && lu && readCache(lu)) return useCache(lu);
+    return showLogin();
+  }
   const { data: p, error } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle();
+  if (error && readCache(session.user.id)) return useCache(session.user.id); // no internet: show what this phone remembers
   if (error || !p || !p.active) {
-    await sb.auth.signOut();
-    showLogin(p && !p.active ? "This account is switched off. Please ask Kyriaki." : (error ? "Could not connect. Check the internet and try again." : "This account has no access. Please ask Kyriaki."));
+    if (!error) await sb.auth.signOut();
+    showLogin(p && !p.active ? "This account is switched off. Please ask the administrator." : (error ? "Could not connect. Check the internet and try again." : "This account has no access. Please ask the administrator."));
     return;
   }
   me = p;
+  setMe();
+  await loadAll();
+}
+function setMe() {
   $("whoBox").hidden = false; $("whoName").textContent = me.display_name; $("menuWho").textContent = "Signed in as " + me.display_name;
   $("adminTab").hidden = me.role !== "admin";
   $("pwBtn").hidden = me.role !== "admin"; // the owner sets everyone else's password
-  await loadAll();
 }
+
+// ---------- no internet: show the last stock and moves this phone saw (read only) ----------
+let offline = false;
+const cacheKey = (uid) => "wp-cache-" + uid;
+function readCache(uid) { try { return JSON.parse(localStorage.getItem(cacheKey(uid)) || "null"); } catch { return null; } }
+function saveCache() {
+  try { localStorage.setItem("wp-last-uid", me.id); localStorage.setItem(cacheKey(me.id), JSON.stringify({ at: new Date().toISOString(), me, settings, models, people, eans, moves })); } catch { /* phone storage full: skip */ }
+}
+function useCache(uid) {
+  const c = readCache(uid); if (!c) return false;
+  if (!me) { me = c.me; setMe(); }
+  ({ settings, models, people, eans, moves } = c);
+  offline = true;
+  $("offBar").innerHTML = `${ic("wifioff")}<span><b>No internet.</b> Showing the stock and moves as of ${esc(fmtDT(c.at))}. You can look, but not save, until the connection is back.</span>`;
+  $("offBar").hidden = false; document.body.classList.add("isoff");
+  show("main"); renderAll();
+  return true;
+}
+function goneOnline() { offline = false; $("offBar").hidden = true; document.body.classList.remove("isoff"); }
+function needNet() { if (!offline) return false; toast("No internet – you can look, but not save. Try again when you have signal."); return true; }
+window.addEventListener("online", () => { if (me) refresh(); });
 
 async function showLogin(msg = "") {
   me = null; $("whoBox").hidden = true; show("login"); $("lErr").textContent = msg;
@@ -143,14 +173,17 @@ async function loadAll() {
     sb.from("profiles").select("*").order("created_at"),
     sb.from("eans").select("*"),
   ]);
+  if ((st.error || md.error || pp.error) && useCache(me.id)) return;
   if (st.data) settings = st.data;
   people = pp.data || [];
   eans = {}; for (const e of ea.data || []) eans[e.ean] = e;
   if (settings.locked && me.role !== "admin") { show("closed"); $("hero").hidden = true; return; }
   models = md.data || [];
-  await loadMoves();
+  if (!(await loadMoves()) && useCache(me.id)) return;
+  goneOnline();
   show("main");
   renderAll();
+  saveCache();
   touchSeen();
 }
 
@@ -159,12 +192,13 @@ async function loadMoves() {
   for (let from = 0; ; from += 1000) {
     const { data, error } = await sb.from("moves").select("*, move_items(*), serials(*)")
       .order("date", { ascending: false }).order("created_at", { ascending: false }).range(from, from + 999);
-    if (error) { toast("Could not load the moves. Check the internet."); break; }
+    if (error) { if (!readCache(me.id)) toast("Could not load the moves. Check the internet."); return false; }
     all.push(...data);
     if (data.length < 1000) break;
   }
   for (const m of all) m.move_items.sort((a, b) => a.id - b.id);
   moves = all;
+  return true;
 }
 
 // remember when each person last used the app (shown to the owner)
@@ -326,6 +360,7 @@ $("moveList").addEventListener("click", async (e) => {
     if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
     return;
   }
+  if (e.target.closest("[data-cancel], [data-edit], [data-del], [data-file]") && needNet()) return;
   const cb = e.target.closest("[data-cancel]");
   if (cb) return openCancel(moves.find((m) => m.id === cb.dataset.cancel));
   const ed = e.target.closest("[data-edit]"), dl = e.target.closest("[data-del]");
@@ -469,7 +504,7 @@ function openMove(m = null, type = "out", quiet = false) {
   if (!$("dlg").open) $("dlg").showModal();
   if (!m && !quiet) $("lines").querySelector("select").focus();
 }
-$("newBtn").onclick = () => { queue = []; openMove(); };
+$("newBtn").onclick = () => { if (needNet()) return; queue = []; openMove(); };
 $("dClose").onclick = $("dCancel").onclick = () => { reading?.abort(); $("dlg").close(); };
 
 $("moveForm").addEventListener("submit", async (e) => {
@@ -574,7 +609,7 @@ function startQueue(fs) {
   queue = fs; qTotal = fs.length; nextInQueue();
 }
 function nextInQueue() { const f = queue.shift(); if (!f) { qTotal = 0; return; } readWaybill(f); }
-$("wbBtn").onclick = () => { $("wbIn").value = ""; $("wbIn").click(); };
+$("wbBtn").onclick = () => { if (needNet()) return; $("wbIn").value = ""; $("wbIn").click(); };
 $("wbIn").onchange = () => startQueue($("wbIn").files || []);
 {
   const h = $("hero");
@@ -743,7 +778,7 @@ function afterScan(extra) {
   else aiShow("ok", `Recognised ${scanned.length} ${scanned.length === 1 ? "unit" : "units"} ✓`, [], `Check the models and numbers${TYPES[draftType].cust ? ", write the customer" : ""} and press “Save”. You can scan more labels.`);
   renderScan();
 }
-$("scanBtn").onclick = () => { queue = []; openMove(null, "out", true); setType(draftType, false); via = "scan"; $("scanIn").value = ""; $("scanIn").click(); };
+$("scanBtn").onclick = () => { if (needNet()) return; queue = []; openMove(null, "out", true); setType(draftType, false); via = "scan"; $("scanIn").value = ""; $("scanIn").click(); };
 $("dScan").onclick = () => { $("scanIn").value = ""; $("scanIn").click(); };
 $("scanIn").onchange = () => { const fs = [...($("scanIn").files || [])]; if (fs.length) scanFiles(fs); };
 $("scanBox").addEventListener("click", (e) => { const b = e.target.closest("[data-unscan]"); if (!b) return; scanned.splice(+b.dataset.unscan, 1); scanDirty = true; afterScan([]); });
@@ -948,6 +983,7 @@ function closeMenu() { $("menu").hidden = true; $("menuBtn").setAttribute("aria-
 $("menuBtn").onclick = (e) => { e.stopPropagation(); const o = $("menu").hidden; $("menu").hidden = !o; $("menuBtn").setAttribute("aria-expanded", String(o)); };
 document.addEventListener("click", (e) => { if (!e.target.closest("#menu")) closeMenu(); });
 $("outBtn").onclick = async () => {
+  try { localStorage.removeItem("wp-last-uid"); if (me) localStorage.removeItem(cacheKey(me.id)); } catch {}
   closeMenu();
   try { const reg = await navigator.serviceWorker?.getRegistration(); const sub = await reg?.pushManager?.getSubscription(); if (sub) { await sb.from("push_subscriptions").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe(); } } catch { /* */ }
   await sb.auth.signOut(); location.reload();
@@ -1001,7 +1037,7 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
 
 // ---------- "New version" bar ----------
-const APP_VERSION = "24";
+const APP_VERSION = "25";
 // returns "latest", "new" or "offline"
 async function checkVersion() {
   try {

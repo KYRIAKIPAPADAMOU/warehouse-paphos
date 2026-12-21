@@ -1,6 +1,6 @@
 // Warehouse in Paphos – service worker: offline shell + push notifications.
-const CACHE = "wp-v24";
-const SHELL = ["./", "index.html", "styles.css", "app.js", "config.js", "manifest.webmanifest", "icons/icon-192.png", "icons/favicon.png"];
+const CACHE = "wp-v25";
+const SHELL = ["./", "index.html", "styles.css", "app.js", "config.js", "manifest.webmanifest", "icons/icon-192.png", "icons/favicon.png", "icons/header.svg", "vendor/supabase-2.120.1.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

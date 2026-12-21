@@ -1037,7 +1037,7 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
 
 // ---------- "New version" bar ----------
-const APP_VERSION = "25";
+const APP_VERSION = "26";
 // returns "latest", "new" or "offline"
 async function checkVersion() {
   try {

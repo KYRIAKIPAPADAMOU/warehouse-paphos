@@ -55,6 +55,8 @@ const ICONS = {
   ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
   refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
   wifioff: '<path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2-1.43"/><path d="M2 8.82a15 15 0 0 1 4.18-2.65"/><path d="M22 8.82a15 15 0 0 0-11.29-3.76"/><path d="m2 2 20 20"/>',
+  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
 };
 function ic(n) { return `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ""}</svg>`; }
@@ -778,9 +780,23 @@ function afterScan(extra) {
   else aiShow("ok", `Recognised ${scanned.length} ${scanned.length === 1 ? "unit" : "units"} ✓`, [], `Check the models and numbers${TYPES[draftType].cust ? ", write the customer" : ""} and press “Save”. You can scan more labels.`);
   renderScan();
 }
-$("scanBtn").onclick = () => { if (needNet()) return; queue = []; openMove(null, "out", true); setType(draftType, false); via = "scan"; $("scanIn").value = ""; $("scanIn").click(); };
-$("dScan").onclick = () => { $("scanIn").value = ""; $("scanIn").click(); };
-$("scanIn").onchange = () => { const fs = [...($("scanIn").files || [])]; if (fs.length) scanFiles(fs); };
+// first ask where the photo comes from (phones); on a computer go straight to choosing a file
+const touch = matchMedia("(pointer: coarse)").matches;
+function askSource() {
+  if (!touch) { $("scanIn").value = ""; $("scanIn").click(); return; }
+  $("srcDlg").showModal();
+}
+$("scanBtn").onclick = () => { if (needNet()) return; askSource(); };
+$("dScan").onclick = () => askSource();
+$("srcCam").onclick = () => { $("srcDlg").close(); $("scanCam").value = ""; $("scanCam").click(); };
+$("srcLib").onclick = () => { $("srcDlg").close(); $("scanIn").value = ""; $("scanIn").click(); };
+function gotScanPhotos(input) {
+  const fs = [...(input.files || [])]; if (!fs.length) return;
+  if (!$("dlg").open) { queue = []; openMove(null, "out", true); setType(draftType, false); via = "scan"; } // the move opens only once there is a photo
+  scanFiles(fs);
+}
+$("scanIn").onchange = () => gotScanPhotos($("scanIn"));
+$("scanCam").onchange = () => gotScanPhotos($("scanCam"));
 $("scanBox").addEventListener("click", (e) => { const b = e.target.closest("[data-unscan]"); if (!b) return; scanned.splice(+b.dataset.unscan, 1); scanDirty = true; afterScan([]); });
 $("scanBox").addEventListener("change", (e) => {
   const i = e.target.dataset.fix; if (i === undefined || !e.target.value) return;
@@ -968,7 +984,7 @@ $("pwForm").addEventListener("submit", async (e) => {
 
 // ---------- text size (kept on this device) ----------
 function applyZoom(z) {
-  z = [0.9, 1, 1.15, 1.3].includes(+z) ? +z : 1;
+  z = +z > 1 ? 1.12 : +z === 0.9 ? 0.9 : 1; // older versions had bigger steps
   document.body.style.zoom = z === 1 ? "" : String(z);
   document.documentElement.style.setProperty("--z", String(z));
   document.querySelectorAll(".tsize [data-zoom]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.zoom === z)));
@@ -1006,6 +1022,10 @@ function showInstallBar() {
 }
 async function doInstall() { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $("installBtn").hidden = true; $("installBar").hidden = true; }
 $("installBtn").onclick = () => { closeMenu(); doInstall(); };
+$("prefBtn").onclick = () => { closeMenu(); $("prefDlg").showModal(); };
+document.querySelectorAll("dialog.sheet").forEach((d) => {
+  d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-close]")) d.close(); }); // tap outside or ✕ closes
+});
 
 function b64ToBytes(b) { const p = "=".repeat((4 - (b.length % 4)) % 4); const s = atob((b + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(s, (c) => c.charCodeAt(0)); }
 async function enablePush(quiet = false) {
@@ -1029,7 +1049,7 @@ async function enablePush(quiet = false) {
   } catch (err) { if (!quiet) toast("Could not turn on notifications: " + err.message, 7000); return false; }
 }
 function updatePushBtn(on) { $("pushBtn").querySelector("span").textContent = on ? "Notifications are on (send test)" : "Turn on notifications"; }
-$("pushBtn").onclick = () => { closeMenu(); enablePush(false); };
+$("pushBtn").onclick = () => { closeMenu(); $("prefDlg").close(); enablePush(false); };
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
@@ -1038,7 +1058,7 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
 
 // ---------- "New version" bar ----------
-const APP_VERSION = "27";
+const APP_VERSION = "28";
 // returns "latest", "new" or "offline"
 async function checkVersion() {
   try {
@@ -1057,7 +1077,7 @@ $("verBtn").addEventListener("click", async (e) => {
   const r = await checkVersion();
   $("verTxt").textContent = "Version " + APP_VERSION + (r === "latest" ? " · up to date ✓" : r === "new" ? " · update ready" : " · no internet");
   if (r === "latest") toast(`You have the latest version (${APP_VERSION}).`);
-  else if (r === "new") { closeMenu(); window.scrollTo({ top: 0, behavior: "smooth" }); toast("A new version is ready – press “Update now”."); }
+  else if (r === "new") { closeMenu(); $("prefDlg").close(); window.scrollTo({ top: 0, behavior: "smooth" }); toast("A new version is ready – press “Update now”."); }
   else toast("Could not check – no internet connection.");
 });
 $("updBtn").addEventListener("click", async () => {

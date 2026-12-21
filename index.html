@@ -31,10 +31,8 @@
     <div class="menu" id="menu" hidden>
       <p class="menuwho" id="menuWho"></p>
       <button id="installBtn" hidden><i data-ic="download"></i>Install the app</button>
-      <button id="pushBtn"><i data-ic="bell"></i><span>Turn on notifications</span></button>
+      <button id="prefBtn"><i data-ic="settings"></i>Settings</button>
       <button id="pwBtn"><i data-ic="key"></i>Change my password</button>
-      <div class="tsize" role="group" aria-label="Text size"><span>Text size</span><button type="button" data-zoom="0.9" aria-label="Smaller text">A</button><button type="button" data-zoom="1" aria-label="Normal text">A</button><button type="button" data-zoom="1.15" aria-label="Larger text">A</button><button type="button" data-zoom="1.3" aria-label="Largest text">A</button></div>
-      <button id="verBtn"><i data-ic="refresh"></i><span>Check for updates<small id="verTxt"></small></span></button>
       <button id="outBtn"><i data-ic="logout"></i>Sign out</button>
     </div>
   </div>
@@ -95,6 +93,7 @@
     </div>
     <input type="file" id="wbIn" accept="image/*,application/pdf" multiple hidden>
     <input type="file" id="scanIn" accept="image/*" multiple hidden>
+    <input type="file" id="scanCam" accept="image/*" capture="environment" hidden>
 
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="stock" aria-selected="true">Stock</button>
@@ -199,6 +198,26 @@
       <button type="submit" class="primary big" id="dSave">Save</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="prefDlg" class="sheet" aria-labelledby="prefTitle">
+  <div class="sheetin">
+    <div class="dhead"><h2 id="prefTitle">Settings</h2><button type="button" class="xbtn" data-close aria-label="Close"><i data-ic="x"></i></button></div>
+    <div class="prefrow">
+      <span class="preflbl">Text size</span>
+      <div class="tsize" role="group" aria-label="Text size"><button type="button" data-zoom="0.9"><b>A</b>Small</button><button type="button" data-zoom="1"><b>A</b>Normal</button><button type="button" data-zoom="1.12"><b>A</b>Large</button></div>
+    </div>
+    <button type="button" class="prefbtn" id="pushBtn"><i data-ic="bell"></i><span>Turn on notifications</span></button>
+    <button type="button" class="prefbtn" id="verBtn"><i data-ic="refresh"></i><span>Check for updates<small id="verTxt"></small></span></button>
+  </div>
+</dialog>
+
+<dialog id="srcDlg" class="sheet" aria-labelledby="srcTitle">
+  <div class="sheetin">
+    <div class="dhead"><h2 id="srcTitle">Scan unit labels</h2><button type="button" class="xbtn" data-close aria-label="Close"><i data-ic="x"></i></button></div>
+    <button type="button" class="prefbtn big" id="srcCam"><i data-ic="camera"></i><span>Take a photo<small>Opens the camera</small></span></button>
+    <button type="button" class="prefbtn big" id="srcLib"><i data-ic="image"></i><span>Choose a photo or file<small>From your photos or files</small></span></button>
+  </div>
 </dialog>
 
 <dialog id="cancelDlg" aria-labelledby="cTitle">

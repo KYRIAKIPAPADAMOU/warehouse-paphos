@@ -173,7 +173,7 @@ dialog form { padding: 18px; }
   .cell { padding: 10px 12px; }
   .cell .qty { font-size: 2rem; }
   .cell .codes { display: none; }
-  dialog[open] { position: fixed; inset: 0; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important; border-radius: 0; margin: 0; }
+  dialog:not(.sheet)[open] { position: fixed; inset: 0; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important; border-radius: 0; margin: 0; }
 }
 
 .updbar { display: flex; align-items: center; gap: 12px; justify-content: center; flex-wrap: wrap;
@@ -228,12 +228,6 @@ dialog form { padding: 18px; }
 #dType.need legend::after { content: "  · required"; color: #9a5b00; font-weight: 600; font-size: .85em; }
 /* menu: who is signed in, text size */
 .menuwho { margin: 0; padding: 10px 14px 8px; color: var(--mute); font-size: .88rem; border-bottom: 1px solid var(--line); }
-.tsize { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.tsize span { flex: 1; color: var(--ink); white-space: nowrap; margin-right: 8px; }
-.tsize button { min-height: 36px; width: 36px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--brand); font-weight: 700; }
-.tsize button:nth-of-type(1) { font-size: .8rem; } .tsize button:nth-of-type(2) { font-size: 1rem; }
-.tsize button:nth-of-type(3) { font-size: 1.2rem; } .tsize button:nth-of-type(4) { font-size: 1.4rem; }
-.tsize button[aria-pressed="true"] { background: var(--brand); color: #fff; border-color: var(--brand); }
 /* cancelled move: stays in the history, faded and clearly marked */
 .mv.cancelled { background: repeating-linear-gradient(135deg, #f6f7f8 0 10px, #eef0f2 10px 20px); border-style: dashed; border-color: #c9cfd4; }
 .mv.cancelled .d, .mv.cancelled .t, .mv.cancelled ul, .mv.cancelled .meta, .mv.cancelled .ser, .mv.cancelled details, .mv.cancelled > div > div:not(.cxline) { opacity: .5; }
@@ -245,8 +239,6 @@ dialog form { padding: 18px; }
 .cxline .ic { margin-right: .3em; }
 button.danger { background: var(--red); color: #fff; border-color: var(--red); }
 button.danger-t { color: var(--mute); font-size: .8rem; }
-#verBtn span { display: inline-flex; flex-direction: column; }
-#verBtn small { color: var(--mute); font-size: .8rem; font-weight: 500; }
 
 .offbar { display: flex; gap: 10px; align-items: flex-start; background: #eef1f4; color: #33414c; border: 1.5px solid #c9d1d8; border-left: 6px solid #5b6b76; border-radius: var(--r); padding: 10px 14px; margin-bottom: 12px; font-size: .95rem; }
 .offbar .ic { width: 22px; height: 22px; margin: 1px 0 0; flex: none; }
@@ -256,3 +248,21 @@ html, body { overflow-x: hidden; }
 dialog { max-width: calc(96vw / var(--z, 1)); max-height: calc(94dvh / var(--z, 1)); }
 .menu { max-height: calc(100dvh / var(--z, 1) - 70px); overflow-y: auto; max-width: calc(100vw / var(--z, 1) - 16px); }
 .dhead { position: sticky; top: 0; background: #fff; z-index: 5; }
+
+/* small windows: Settings, and where to take the label photo from */
+dialog.sheet[open] { position: fixed; inset: 12px; width: auto; height: fit-content; max-width: 420px; max-height: none; border-radius: 16px; margin: auto; overflow: auto; }
+.sheetin { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.sheetin h2 { margin: 6px 0 4px; }
+.prefrow { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 8px; border-bottom: 1px solid var(--line); }
+.preflbl { font-weight: 700; color: var(--ink); }
+.tsize { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tsize button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 62px; padding: 6px 4px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font-weight: 600; font-size: .85rem; }
+.tsize button b { color: var(--brand); line-height: 1; }
+.tsize button:nth-child(1) b { font-size: 1rem; } .tsize button:nth-child(2) b { font-size: 1.25rem; } .tsize button:nth-child(3) b { font-size: 1.5rem; }
+.tsize button[aria-pressed="true"] { border-color: var(--brand); background: #eef1fa; box-shadow: inset 0 0 0 1px var(--brand); }
+.prefbtn { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; border: 1.5px solid var(--line); border-radius: 10px; padding: 12px 14px; color: var(--ink); font-weight: 600; }
+.prefbtn .ic { color: var(--brand); width: 22px; height: 22px; flex: none; margin: 0; }
+.prefbtn span { display: inline-flex; flex-direction: column; }
+.prefbtn small { color: var(--mute); font-size: .8rem; font-weight: 500; }
+.prefbtn.big { padding: 16px; font-size: 1.05rem; }
+.prefbtn.big .ic { width: 28px; height: 28px; }

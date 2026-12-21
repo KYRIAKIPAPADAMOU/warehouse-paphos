@@ -1000,7 +1000,7 @@ if ("serviceWorker" in navigator) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkVersion(); } });
 
 // ---------- "New version" bar ----------
-const APP_VERSION = "22";
+const APP_VERSION = "23";
 async function checkVersion() {
   try {
     const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
@@ -1012,8 +1012,11 @@ async function checkVersion() {
 }
 $("updBtn").addEventListener("click", async () => {
   $("updBtn").disabled = true; $("updBtn").textContent = "Updating…";
-  try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch { /* */ }
-  try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch { /* */ }
+  // never wait more than 3 seconds: on some phones these steps can hang
+  const upto = (p) => Promise.race([p, new Promise((ok) => setTimeout(ok, 3000))]);
+  setTimeout(() => location.reload(), 4000);
+  try { await upto(navigator.serviceWorker?.getRegistration().then((reg) => reg?.update())); } catch { /* */ }
+  try { await upto(caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k))))); } catch { /* */ }
   location.reload();
 });
 checkVersion();

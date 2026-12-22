@@ -312,3 +312,4 @@ dialog.sheet[open] { position: fixed; inset: 12px; width: auto; height: fit-cont
 .hrow del { color: #c62828; text-decoration: line-through; text-decoration-color: #c62828; text-decoration-thickness: 2px; margin-right: 6px; }
 .hrow ins { text-decoration: none; color: var(--ink); font-weight: 600; }
 .meta .linkbtn { font-size: inherit; padding: 0; min-height: 0; }
+.cwhat { margin: 0; font-weight: 600; }

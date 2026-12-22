@@ -2,7 +2,7 @@
 "use strict";
 (() => {
 const CFG = window.WP_CONFIG;
-const APP_VERSION = "33"; // also in index.html (meta app-version), version.json and sw.js
+const APP_VERSION = "34"; // also in index.html (meta app-version), version.json and sw.js
 // the page and the code must be the same version; if the phone kept an older page, fetch it fresh once
 {
   const pv = document.querySelector('meta[name="app-version"]')?.content, cv = APP_VERSION;
@@ -394,26 +394,19 @@ $("moveList").addEventListener("click", async (e) => {
 // ---------- cancel a move (it stays in the history) ----------
 let cancelTarget = null;
 function openCancel(m) {
-  cancelTarget = m; $("cErr").textContent = ""; $("cReason").value = ""; $("cRedo").checked = true;
-  $("cWhat").textContent = `${fmtD(m.date)} · ${TYPES[m.type]?.long || m.type}${m.waybill ? " · waybill " + m.waybill : ""} — ${m.move_items.map((i) => i.model + " × " + Math.abs(i.qty)).join(", ")}`;
+  cancelTarget = m; $("cErr").textContent = "";
+  $("cWhat").textContent = `${fmtD(m.date)}${m.waybill ? " · waybill " + m.waybill : ""} · ${m.move_items.map((i) => i.model + " × " + Math.abs(i.qty)).join(", ")}`;
   $("cancelDlg").showModal();
 }
 $("cKeep").onclick = () => $("cancelDlg").close();
 $("cancelForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const m = cancelTarget; if (!m) return;
-  const { error } = await sb.rpc("cancel_move", { p_id: m.id, p_reason: $("cReason").value.trim() });
-  if (error) return ($("cErr").textContent = "Could not cancel: " + error.message);
-  m.cancelled_at = new Date().toISOString(); m.cancelled_by = me.id; m.cancel_reason = $("cReason").value.trim();
-  const redo = $("cRedo").checked;
-  $("cancelDlg").close(); renderAll(); toast("The move is cancelled. It stays in the history.");
+  const { error } = await sb.rpc("cancel_move", { p_id: m.id, p_reason: "" });
+  if (error) return ($("cErr").textContent = "Could not cancel. Check the internet and try again.");
+  m.cancelled_at = new Date().toISOString(); m.cancelled_by = me.id; m.cancel_reason = "";
+  $("cancelDlg").close(); renderAll(); toast("Move cancelled.");
   api("notify", { move_id: m.id, cancel: true }).catch(() => {});
-  if (redo) {
-    openMove(null, m.type, true);
-    $("dDate").value = m.date; $("dWay").value = m.waybill || ""; $("dNote").value = m.note || ""; $("dExtras").value = (m.extras || []).join("\n");
-    $("lines").innerHTML = ""; for (const i of m.move_items) addLine({ model: i.model, qty: i.qty, customer: lineCust(m, i) });
-    $("dTitle").textContent = "Enter the correct move"; checkStock();
-  }
 });
 
 function knownCustomers() {

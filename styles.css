@@ -321,3 +321,59 @@ dialog.sheet[open] { position: fixed; inset: 12px; width: auto; height: fit-cont
 .cstock { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
 .cstock:empty { display: none; }
 .cstock .cl { width: 100%; color: var(--mute); font-size: .85rem; }
+
+/* v36: calmer first page */
+.lowbar { font-size: .95rem; font-weight: 600; padding: 8px 12px; border-width: 1px; border-left-width: 4px; margin-bottom: 8px; }
+.lowbar b { padding: 0 6px; border-radius: 6px; font-weight: 700; }
+.newbar { padding: 6px 6px 6px 12px; margin-bottom: 8px; border-width: 1px; flex-wrap: nowrap; justify-content: flex-start; gap: 6px; font-size: .95rem; }
+.newbar #newTxt { flex: 1; }
+.newbar .linkbtn { font-weight: 700; color: var(--blue); }
+.nbx { background: none; border: 0; min-height: 36px; width: 36px; padding: 0; color: var(--blue); display: grid; place-items: center; }
+.nbx .ic { margin: 0; }
+.hero { grid-template-columns: 1fr; }
+.heromain { min-height: 96px; }
+@media (max-width: 640px) { .heromain { min-height: 84px; } }
+/* New move chooser */
+.pick { display: grid; gap: 10px; margin-top: 6px; }
+.pick button { display: flex; align-items: center; gap: 14px; text-align: left; padding: 14px 16px; min-height: 76px; border-radius: 14px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); font-weight: 500; white-space: normal; }
+.pick button:hover { border-color: var(--brand); background: var(--bluebg); }
+.pick .ic { width: 28px; height: 28px; color: var(--brand); flex: none; margin: 0; }
+.pick b { display: block; font-size: 1.1rem; }
+.pick small { display: block; color: var(--mute); font-size: .88rem; margin-top: 2px; }
+/* Moves filters */
+.filters { grid-template-columns: 1fr auto; }
+.filters #fBtn.on { border-color: var(--brand); color: var(--brand); font-weight: 700; }
+.frow { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 8px; margin-bottom: 8px; align-items: center; }
+@media (max-width: 640px) { .filters { grid-template-columns: 1fr auto; } .filters input { grid-column: auto; } .frow { grid-template-columns: 1fr 1fr; } }
+/* Model page */
+.mdq { font-size: 1.05rem; margin: 4px 0 10px; }
+.mdq b { font-size: 2.2rem; margin-right: 4px; }
+.mdq.low b { color: var(--red); }
+.mdq .flag { display: inline-block; background: var(--red); color: #fff; border-radius: 8px; padding: 2px 8px; font-size: .85rem; font-weight: 700; vertical-align: middle; }
+.mdl { margin: 12px 0 6px; color: var(--mute); font-size: .85rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.mdstats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mdstats div { background: var(--bg); border-radius: 10px; padding: 8px; text-align: center; }
+.mdstats b { display: block; font-size: 1.2rem; }
+.mdstats span { font-size: .78rem; color: var(--mute); }
+.mdrows > div { display: grid; grid-template-columns: 88px 1fr auto; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
+.mdrows > div:last-child { border-bottom: 0; }
+.mdrows .cx { text-decoration: line-through; color: var(--mute); }
+.mdrows .mono { font-family: ui-monospace, Menlo, monospace; font-size: .85rem; word-break: break-all; }
+#modelDlg .seg2 { margin-top: 14px; }
+/* Reports */
+dialog.sheet.wide[open] { max-width: 520px; }
+.replist { display: grid; gap: 6px; margin: 4px 0 10px; }
+.rep { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer; }
+.rep.on { border-color: var(--brand); background: var(--bluebg); }
+.rep input { margin-top: 3px; accent-color: var(--brand); }
+.rep b { display: block; }
+.rep small { display: block; color: var(--mute); font-size: .86rem; }
+#repDlg .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#repDlg .seg2 .ic { margin-right: 6px; }
+.rep { padding: 8px 12px; align-items: center; }
+.rep input { width: 20px; height: 20px; min-height: 0; flex: none; margin: 0; padding: 0; }
+.rep small { display: none; }
+.rep.on small { display: block; }
+.hero { background: none; box-shadow: none; padding: 0; border-width: 2px; }
+.hero.drag { padding: 8px; }
+#repDlg .seg2 { position: sticky; bottom: -1px; background: #fff; padding: 10px 0 2px; margin-top: 4px; }

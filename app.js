@@ -2,7 +2,7 @@
 "use strict";
 (() => {
 const CFG = window.WP_CONFIG;
-const APP_VERSION = "35"; // also in index.html (meta app-version), version.json and sw.js
+const APP_VERSION = "36"; // also in index.html (meta app-version), version.json and sw.js
 // the page and the code must be the same version; if the phone kept an older page, fetch it fresh once
 {
   const pv = document.querySelector('meta[name="app-version"]')?.content, cv = APP_VERSION;
@@ -69,11 +69,22 @@ const ICONS = {
   wifioff: '<path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2-1.43"/><path d="M2 8.82a15 15 0 0 1 4.18-2.65"/><path d="M22 8.82a15 15 0 0 0-11.29-3.76"/><path d="m2 2 20 20"/>',
   settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  chart: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+  filter: '<path d="M22 3H2l8 9.46V19l4 2v-8.54Z"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
 };
 function ic(n) { return `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ""}</svg>`; }
 document.querySelectorAll("i[data-ic]").forEach((el) => { el.outerHTML = ic(el.dataset.ic); });
 
+let pendingNotify = null;
+function flushNotify() { if (!pendingNotify) return; clearTimeout(pendingNotify.t); const f = pendingNotify.tell; pendingNotify = null; f(); }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushNotify(); });
+function toastAction(msg, label, fn, ms = 8000) {
+  const t = $("toast"); t.innerHTML = `<span>${esc(msg)}</span><button type="button">${esc(label)}</button>`; t.hidden = false;
+  t.querySelector("button").onclick = () => { t.hidden = true; fn(); };
+  clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), ms);
+}
 function toast(msg, ms = 3500) {
   const t = $("toast"); t.textContent = msg; t.hidden = false;
   clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), ms);
@@ -105,7 +116,7 @@ const DEF_PERMS = { types: Object.keys(TYPES), edit_own: true, edit_all: false, 
 const permsOf = (p) => ({ ...DEF_PERMS, ...(p?.perms || {}) });
 const can = (k) => me && (me.role === "admin" || permsOf(me)[k] === true);
 const myTypes = () => me?.role === "admin" ? Object.keys(TYPES) : permsOf(me).types.filter((t) => TYPES[t]);
-function show(id) { for (const s of ["login", "setup", "closed", "main"]) $(s).hidden = s !== id; $("hero").hidden = id !== "main" || !myTypes().length; $("xlsBtn").hidden = !can("excel"); }
+function show(id) { for (const s of ["login", "setup", "closed", "main"]) $(s).hidden = s !== id; $("hero").hidden = id !== "main" || !myTypes().length; }
 
 // ---------- start ----------
 async function start() {
@@ -282,7 +293,7 @@ function renderStock() {
     const q = st[m.code] || 0, isLow = m.active && !m.part_of && q <= low();
     const codes = [m.indoor && "in: " + m.indoor, m.outdoor && "out: " + m.outdoor].filter(Boolean).join(" · ");
     const label = m.part_of ? (m.part === "in" ? "Indoor unit only" : "Outdoor unit only") : (m.btu ? m.btu.toLocaleString("en-GB") + " BTU" : "");
-    h += `<div class="cell${isLow ? " low" : ""}${m.active ? "" : " old"}" data-model="${esc(m.code)}" role="button" tabindex="0" title="See the moves of ${esc(m.code)}">
+    h += `<div class="cell${isLow ? " low" : ""}${m.active ? "" : " old"}" data-model="${esc(m.code)}" role="button" tabindex="0" title="Details of ${esc(m.code)}">
       <div class="code">${esc(m.code)}</div><div class="btu">${esc(label)}</div>
       <div class="qty">${q} <small>units</small></div>${!m.active ? `<div class="btu">No longer stocked · dispatched in total: ${outTotal(m.code)}</div>` : ""}
       ${isLow ? `<span class="flag">${q === 0 ? "None left" : q < 0 ? "Below zero – please check" : "Only " + q + " left"}</span>` : ""}
@@ -294,10 +305,14 @@ $("showOld").onchange = renderStock;
 function openMovesFor(f) {
   selectTab("moves"); $("q").value = ""; $("fType").value = "";
   renderMoveFilters(); $("fModel").value = f.model || ""; $("fWho").value = f.who || "";
+  if (f.model || f.who) { $("fRow").hidden = false; $("fBtn").setAttribute("aria-expanded", "true"); }
   shown = 60; renderMoves(); window.scrollTo({ top: 0, behavior: "smooth" });
 }
-$("stockGrid").addEventListener("click", (e) => { const c = e.target.closest("[data-model]"); if (c) openMovesFor({ model: c.dataset.model }); });
-$("stockGrid").addEventListener("keydown", (e) => { const c = e.target.closest("[data-model]"); if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openMovesFor({ model: c.dataset.model }); } });
+$("fBtn").onclick = () => { const o = $("fRow").hidden; $("fRow").hidden = !o; $("fBtn").setAttribute("aria-expanded", String(o)); };
+$("fClear").onclick = () => { $("fType").value = ""; $("fModel").value = ""; $("fWho").value = ""; shown = 60; renderMoves(); };
+function updateFCount() { const n = ["fType", "fModel", "fWho"].filter((k) => $(k).value).length; $("fCount").textContent = n ? ` (${n})` : ""; $("fBtn").classList.toggle("on", !!n); }
+$("stockGrid").addEventListener("click", (e) => { const c = e.target.closest("[data-model]"); if (c) openModel(c.dataset.model); });
+$("stockGrid").addEventListener("keydown", (e) => { const c = e.target.closest("[data-model]"); if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openModel(c.dataset.model); } });
 
 function renderMoveFilters() {
   const vm = $("fModel").value, vw = $("fWho").value;
@@ -337,6 +352,7 @@ function filtered() {
 }
 
 function renderMoves(onlyNew = false) {
+  updateFCount();
   const newIds = new Set(newMoves().map((m) => m.id));
   let list = filtered();
   if (onlyNew === true && newIds.size) list = list.filter((m) => newIds.has(m.id));
@@ -395,16 +411,11 @@ $("moveList").addEventListener("click", async (e) => {
 let cancelTarget = null;
 function openCancel(m) {
   cancelTarget = m; $("cErr").textContent = "";
-  const T = TYPES[m.type] || {}, st = stockMap();
+  const T = TYPES[m.type] || {};
   const custs = [...new Set(m.move_items.map((i) => lineCust(m, i)).filter(Boolean))];
   $("cWhat").innerHTML = `<p class="ct">${esc(T.long || m.type)} · ${fmtD(m.date)}${m.waybill ? " · Waybill " + esc(m.waybill) : ""}</p>` +
     (custs.length ? `<p class="cc">${esc(custs.join(", "))}</p>` : "") +
     `<p class="ci">${m.move_items.map((i) => esc(i.model) + " × " + Math.abs(i.qty)).join(" · ")}</p>`;
-  // what happens to the stock: the move's effect is taken back
-  const eff = {};
-  for (const i of m.move_items) eff[i.model] = (eff[i.model] || 0) - (T.s || 0) * i.qty;
-  const rows = Object.entries(eff).filter(([, d]) => d).map(([mo, d]) => { const now = st[mo] || 0; return `<span><b>${esc(mo)}</b> ${now} → ${now + d}</span>`; });
-  $("cStock").innerHTML = rows.length ? `<span class="cl">Stock after cancelling</span>${rows.join("")}` : "";
   $("cancelDlg").showModal();
 }
 $("cKeep").onclick = () => $("cancelDlg").close();
@@ -528,7 +539,9 @@ function openMove(m = null, type = "out", quiet = false) {
   checkStock();
   if (!$("dlg").open) $("dlg").showModal();
 }
-$("newBtn").onclick = () => { if (needNet()) return; queue = []; openMove(); };
+$("newBtn").onclick = () => { if (needNet()) return; $("newDlg").showModal(); };
+$("handBtn").onclick = () => { $("newDlg").close(); queue = []; openMove(); };
+$("newDlg").addEventListener("click", (e) => { if (e.target.closest("#wbBtn, #scanBtn")) $("newDlg").close(); }, true);
 $("dClose").onclick = $("dCancel").onclick = () => { reading?.abort(); $("dlg").close(); };
 
 $("moveForm").addEventListener("submit", async (e) => {
@@ -570,9 +583,18 @@ $("moveForm").addEventListener("submit", async (e) => {
   for (const x of scanned) if (x.ean && x.learn && !eans[x.ean]) { eans[x.ean] = { ean: x.ean, model: x.model, part: x.part, code: x.code || "" }; sb.from("eans").insert({ ean: x.ean, model: x.model, part: x.part, code: x.code || "" }).then(() => {}); }
   $("dlg").close();
   const foreign = [...new Set(scanned.filter((x) => x.code && !byCode(x.code)).map((x) => x.code))];
-  api("notify", { move_id: id, edit: wasEdit, codes: foreign }).catch(() => {});
+  const tell = () => api("notify", { move_id: id, edit: wasEdit, codes: foreign }).catch(() => {});
   await loadMoves(); renderAll();
-  toast(wasEdit ? "Changes saved." : "Saved. The others will be told.");
+  if (wasEdit) { tell(); return toast("Changes saved."); }
+  // a short moment to take it back; the others are told only after that
+  flushNotify(); pendingNotify = { t: setTimeout(flushNotify, 8000), tell };
+  toastAction("Saved.", "Undo", async () => {
+    if (!pendingNotify || pendingNotify.tell !== tell) return;
+    clearTimeout(pendingNotify.t); pendingNotify = null;
+    const { error } = await sb.rpc("undo_move", { p_id: id });
+    if (error) { tell(); return toast("Too late to undo. You can cancel the move instead.", 5000); }
+    await loadMoves(); renderAll(); toast("Undone. The move was not kept.");
+  }, 8000);
 });
 $("dlg").addEventListener("close", () => { editing = null; reading?.abort(); reading = null; if (queue.length) setTimeout(nextInQueue, 50); });
 
@@ -943,20 +965,199 @@ function diffRows(a, b) {
   return rows.join("") || '<p class="muted small">No visible change.</p>';
 }
 
-// ---------- Excel ----------
-function loadScript(src, integrity) { return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; if (integrity) { s.integrity = integrity; s.crossOrigin = "anonymous"; } s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
-$("xlsBtn").onclick = async () => {
-  try {
-    if (!window.XLSX) await loadScript("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js", "sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw");
-  } catch { return toast("Could not load the Excel tool. Check the internet."); }
-  const rows = [];
-  for (const m of [...moves].sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at)))
-    for (const i of m.move_items) rows.push({ Date: fmtD(m.date), Type: TYPES[m.type]?.long || m.type, Customer: lineCust(m, i), Waybill: m.waybill, Model: i.model, Units: Math.abs(i.qty), "Stock change": m.cancelled_at ? 0 : (TYPES[m.type]?.s || 0) * i.qty, Note: m.note, "Other materials": (m.extras || []).join("; "), "Entered by": whoOf(m), Status: m.cancelled_at ? `Cancelled by ${nameOf(m.cancelled_by)} ${fmtDT(m.cancelled_at)}${m.cancel_reason ? " – " + m.cancel_reason : ""}` : "", Serials: (m.serials || []).map((s) => s.serial).filter(Boolean).join(" ") });
-  const st = stockMap(), wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Moves");
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(models.map((m) => ({ Model: m.code, Group: m.grp, BTU: m.btu || "", "Set code": m.set_code || "", Indoor: m.indoor || "", Outdoor: m.outdoor || "", Active: m.active ? "Yes" : "No", Stock: st[m.code] || 0 }))), "Stock");
-  XLSX.writeFile(wb, `Europlumb-Warehouse-Paphos-${today()}.xlsx`);
-};
+// ---------- model page ----------
+let mdCode = "";
+function openModel(code) {
+  const m = byCode(code) || { code }, st = stockMap(), q = st[code] || 0, y = today().slice(0, 4);
+  mdCode = code;
+  $("mdTitle").textContent = code;
+  $("mdSub").textContent = [grpName(m.grp), m.part_of ? (m.part === "in" ? "Indoor unit only" : "Outdoor unit only") : m.btu ? m.btu.toLocaleString("en-GB") + " BTU" : ""].filter(Boolean).join(" · ");
+  const live = moves.filter((x) => !x.cancelled_at);
+  const sum = (t) => live.filter((x) => x.type === t && x.date.startsWith(y)).reduce((a, x) => a + x.move_items.filter((i) => i.model === code).reduce((b, i) => b + Math.abs(i.qty), 0), 0);
+  const isLow = m.active && !m.part_of && q <= low();
+  const recent = moves.filter((x) => x.move_items.some((i) => i.model === code)).slice(0, 6);
+  const sers = moves.filter((x) => !x.cancelled_at).flatMap((x) => (x.serials || []).filter((s) => s.serial && s.model === code).map((s) => ({ s, x }))).slice(0, 10);
+  $("mdBody").innerHTML = `
+    <div class="mdq${isLow ? " low" : ""}"><b>${q}</b> units in stock${isLow ? ` <span class="flag">${q <= 0 ? "None left" : "Low"}</span>` : ""}</div>
+    <p class="mdl">This year</p>
+    <div class="mdstats">
+      <div><b>${sum("in")}</b><span>Stock transfer</span></div><div><b>${sum("out")}</b><span>Dispatched</span></div>
+      <div><b>${sum("ret")}</b><span>Customer return</span></div><div><b>${sum("back")}</b><span>To Europlumb</span></div>
+    </div>
+    <p class="mdl">Latest moves</p>
+    ${recent.length ? `<div class="mdrows">${recent.map((x) => { const n = x.move_items.filter((i) => i.model === code).reduce((a, i) => a + Math.abs(i.qty), 0), sg = TYPES[x.type]?.s || 0;
+      const cu = [...new Set(x.move_items.filter((i) => i.model === code).map((i) => lineCust(x, i)).filter(Boolean))].join(", ");
+      return `<div class="${x.cancelled_at ? "cx" : ""}"><span>${fmtD(x.date)}</span><span>${esc(TYPES[x.type]?.l || x.type)}${cu ? " · " + esc(cu) : ""}</span><b>${sg < 0 ? "−" : "+"}${n}</b></div>`; }).join("")}</div>` : '<p class="muted small">No moves yet.</p>'}
+    ${sers.length ? `<p class="mdl">Serial numbers</p><div class="mdrows">${sers.map(({ s, x }) => `<div><span>${fmtD(x.date)}</span><span class="mono">${esc(s.serial)}</span><span>${esc(lineCust(x, x.move_items.find((i) => i.model === code) || {}) || TYPES[x.type]?.l || "")}</span></div>`).join("")}</div>` : ""}`;
+  $("modelDlg").showModal();
+}
+$("mdMoves").onclick = () => { $("modelDlg").close(); openMovesFor({ model: mdCode }); };
+$("mdRep").onclick = () => { $("modelDlg").close(); openReports({ k: "flow", model: mdCode }); };
+
+// ---------- reports (Excel or PDF, for everyone) ----------
+const REPORTS = [
+  { k: "stock", n: "Stock on a date", d: "Units of each model in the warehouse on the chosen date.", one: true },
+  { k: "flow", n: "Stock movement", d: "For each model: stock at the start, in, out and stock at the end." },
+  { k: "inm", n: "Stock transfers by month", d: "Units received from Europlumb, month by month." },
+  { k: "outm", n: "Dispatches by month", d: "Units dispatched to customers, month by month." },
+  { k: "cust", n: "Customers", d: "What each customer received and returned." },
+  { k: "moves", n: "All moves", d: "Every move in the period, one line per model." },
+  { k: "serials", n: "Serial numbers", d: "Which serial number went to which customer." },
+];
+let repK = "flow";
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function openReports(o = {}) {
+  closeMenu();
+  repK = o.k || repK;
+  $("repList").innerHTML = REPORTS.map((r) => `<label class="rep${r.k === repK ? " on" : ""}"><input type="radio" name="rep" value="${r.k}"${r.k === repK ? " checked" : ""}><span><b>${r.n}</b><small>${r.d}</small></span></label>`).join("");
+  $("rModel").innerHTML = '<option value="">All models</option>' + models.filter((m) => m.active || moves.some((x) => x.move_items.some((i) => i.model === m.code))).map((m) => `<option>${esc(m.code)}</option>`).join("");
+  $("rModel").value = o.model || "";
+  if (o.k === "flow" && o.model) $("rPeriod").value = "ty";
+  if (!$("rOn").value) $("rOn").value = today();
+  $("rErr").textContent = ""; repUi();
+  $("repDlg").showModal();
+}
+$("repBtn").onclick = () => openReports();
+$("repList").addEventListener("change", (e) => { repK = e.target.value; for (const l of $("repList").children) l.classList.toggle("on", l.querySelector("input").checked); repUi(); });
+$("rPeriod").onchange = repUi;
+function repUi() {
+  const r = REPORTS.find((x) => x.k === repK);
+  $("rOne").hidden = !r.one; $("rPeriod").hidden = !!r.one; document.querySelector('label[for="rPeriod"]').hidden = !!r.one;
+  $("rDates").hidden = r.one || $("rPeriod").value !== "cu";
+  if ($("rPeriod").value === "cu" && !$("rFrom").value) { const [a, b] = period("ty"); $("rFrom").value = a; $("rTo").value = b; }
+  $("rInfo").textContent = r.one ? "" : "Cancelled moves are not counted.";
+}
+function period(v) {
+  const t = today(), y = +t.slice(0, 4), mo = +t.slice(5, 7), pad = (n) => String(n).padStart(2, "0");
+  const end = (yy, mm) => `${yy}-${pad(mm)}-${pad(new Date(yy, mm, 0).getDate())}`;
+  if (v === "tm") return [`${y}-${pad(mo)}-01`, end(y, mo)];
+  if (v === "lm") { const yy = mo === 1 ? y - 1 : y, mm = mo === 1 ? 12 : mo - 1; return [`${yy}-${pad(mm)}-01`, end(yy, mm)]; }
+  if (v === "ty") return [`${y}-01-01`, `${y}-12-31`];
+  if (v === "ly") return [`${y - 1}-01-01`, `${y - 1}-12-31`];
+  if (v === "all") return [moves.reduce((a, x) => (x.date < a ? x.date : a), t), t];
+  return [$("rFrom").value, $("rTo").value];
+}
+const order = (codes) => [...codes].sort((a, b) => { const ia = models.findIndex((m) => m.code === a), ib = models.findIndex((m) => m.code === b); return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib) || a.localeCompare(b); });
+function buildReport() {
+  const r = REPORTS.find((x) => x.k === repK), fm = $("rModel").value;
+  const okM = (c) => !fm || c === fm || byCode(c)?.part_of === fm;
+  const live = moves.filter((x) => !x.cancelled_at);
+  let from, to;
+  if (r.one) { from = to = $("rOn").value; if (!to) throw new Error("Please pick the date."); }
+  else { [from, to] = period($("rPeriod").value); if (!from || !to) throw new Error("Please pick both dates."); if (from > to) throw new Error("The first date is after the second."); }
+  const sub = (r.one ? "On " + fmtD(to) : fmtD(from) + " – " + fmtD(to)) + (fm ? " · " + fm : " · All models");
+  const inP = (x) => x.date >= from && x.date <= to;
+  const items = (pred) => live.filter(pred).flatMap((x) => x.move_items.filter((i) => okM(i.model)).map((i) => ({ x, i, n: Math.abs(i.qty), sg: (TYPES[x.type]?.s || 0) * i.qty })));
+  let head, rows, foot = null, land = false;
+  const sumCol = (rs, k) => rs.reduce((a, row) => a + (+row[k] || 0), 0);
+  if (repK === "stock") {
+    const st = {};
+    for (const { i, sg } of items((x) => x.date <= to)) st[i.model] = (st[i.model] || 0) + sg;
+    const codes = order(new Set([...Object.keys(st).filter((c) => st[c]), ...models.filter((m) => m.active && !m.part_of && okM(m.code)).map((m) => m.code)]));
+    head = ["Model", "Group", "Units"];
+    rows = codes.map((c) => [c, grpName(byCode(c)?.grp) || "", st[c] || 0]);
+    foot = ["Total", "", sumCol(rows, 2)];
+  } else if (repK === "flow") {
+    const z = () => ({ start: 0, in: 0, ret: 0, out: 0, back: 0, adj: 0 }), t = {};
+    for (const { x, i, sg, n } of items((x) => x.date <= to)) {
+      const o = (t[i.model] ||= z());
+      if (x.date < from) o.start += sg; else if (x.type === "adj") o.adj += sg; else o[x.type] += n;
+    }
+    head = ["Model", "At start", "Stock transfer", "Customer return", "Dispatched", "To Europlumb", "Correction", "At end"];
+    rows = order(Object.keys(t)).map((c) => { const o = t[c]; return [c, o.start, o.in, o.ret, o.out, o.back, o.adj, o.start + o.in + o.ret - o.out - o.back + o.adj]; })
+      .filter((row) => row.slice(1).some((v) => v));
+    foot = ["Total", ...[1, 2, 3, 4, 5, 6, 7].map((k) => sumCol(rows, k))];
+    land = true;
+  } else if (repK === "inm" || repK === "outm") {
+    const ty = repK === "inm" ? "in" : "out", months = [];
+    for (let d = new Date(+from.slice(0, 4), +from.slice(5, 7) - 1, 1); d <= new Date(+to.slice(0, 4), +to.slice(5, 7) - 1, 1); d.setMonth(d.getMonth() + 1)) months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+    if (months.length > 36) throw new Error("Please choose 36 months or fewer.");
+    const t = {};
+    for (const { x, i, n } of items((x) => x.type === ty && inP(x))) { const o = (t[i.model] ||= {}); o[x.date.slice(0, 7)] = (o[x.date.slice(0, 7)] || 0) + n; }
+    head = ["Model", ...months.map((m) => MON[+m.slice(5) - 1] + " " + m.slice(2, 4)), "Total"];
+    rows = order(Object.keys(t)).map((c) => { const v = months.map((m) => t[c][m] || 0); return [c, ...v, v.reduce((a, b) => a + b, 0)]; });
+    foot = ["Total", ...head.slice(1).map((_, k) => sumCol(rows, k + 1))];
+    land = months.length > 6;
+  } else if (repK === "cust") {
+    const t = {};
+    for (const { x, i, n } of items((x) => (x.type === "out" || x.type === "ret") && inP(x))) {
+      const k = (lineCust(x, i) || "(no name)") + "\u0000" + i.model, o = (t[k] ||= { out: 0, ret: 0, last: "" });
+      o[x.type] += n; if (x.date > o.last) o.last = x.date;
+    }
+    head = ["Customer", "Model", "Dispatched", "Returned", "Net", "Last move"];
+    rows = Object.keys(t).sort((a, b) => a.localeCompare(b)).map((k) => { const [c, mo] = k.split("\u0000"), o = t[k]; return [c, mo, o.out, o.ret, o.out - o.ret, fmtD(o.last)]; });
+    foot = ["Total", "", sumCol(rows, 2), sumCol(rows, 3), sumCol(rows, 4), ""];
+  } else if (repK === "moves") {
+    head = ["Date", "Type", "Customer", "Waybill", "Model", "Units", "Entered by", "Note"];
+    rows = items(inP).sort((a, b) => a.x.date.localeCompare(b.x.date) || a.x.created_at.localeCompare(b.x.created_at))
+      .map(({ x, i, n }) => [fmtD(x.date), TYPES[x.type]?.long || x.type, lineCust(x, i), x.waybill || "", i.model, (TYPES[x.type]?.s || 0) * i.qty < 0 ? -n : n, whoOf(x), x.note || ""]);
+    land = true;
+  } else if (repK === "serials") {
+    head = ["Date", "Type", "Customer", "Waybill", "Model", "Serial number"];
+    rows = live.filter(inP).flatMap((x) => (x.serials || []).filter((s) => s.serial && okM(s.model || "")).map((s) => [fmtD(x.date), TYPES[x.type]?.long || x.type, lineCust(x, x.move_items.find((i) => i.model === s.model) || {}), x.waybill || "", s.model || "", s.serial]))
+      .sort((a, b) => a[0].split("/").reverse().join().localeCompare(b[0].split("/").reverse().join()));
+    land = true;
+  }
+  if (!rows.length) throw new Error("Nothing to show for this period and model.");
+  return { title: r.n, sub, head, rows, foot, land, file: `Paphos ${r.n} ${r.one ? to : from + " to " + to}${fm ? " " + fm : ""}` };
+}
+function stamp() { return `Created ${fmtD(today())} ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} by ${me.display_name || ""}`; }
+async function repRun(kind) {
+  $("rErr").textContent = "";
+  let rep; try { rep = buildReport(); } catch (e) { return ($("rErr").textContent = e.message); }
+  const btn = $(kind === "pdf" ? "rPdf" : "rXls"); btn.disabled = true;
+  try { await (kind === "pdf" ? makePdf(rep) : makeXls(rep)); }
+  catch { $("rErr").textContent = "Could not make the file. Check the internet and try again."; }
+  btn.disabled = false;
+}
+$("rXls").onclick = () => repRun("xls");
+$("rPdf").onclick = () => repRun("pdf");
+$("repForm").addEventListener("submit", (e) => e.preventDefault());
+function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+async function makeXls(r) {
+  if (!window.XLSX) await loadScript("vendor/xlsx-0.18.5.full.min.js");
+  const aoa = [["Europlumb · Warehouse in Paphos"], [r.title], [r.sub], [stamp()], [], r.head, ...r.rows];
+  if (r.foot) aoa.push(r.foot);
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws["!cols"] = r.head.map((h, k) => ({ wch: Math.min(40, Math.max(String(h).length, ...r.rows.map((row) => String(row[k] ?? "").length)) + 2) }));
+  ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 5, c: 0 }, e: { r: 5 + r.rows.length, c: r.head.length - 1 } }) };
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, r.title.slice(0, 31));
+  XLSX.writeFile(wb, r.file + ".xlsx");
+}
+let fontB64 = null;
+async function fontData() {
+  if (fontB64) return fontB64;
+  const b64 = async (u) => { const buf = new Uint8Array(await (await fetch(u)).arrayBuffer()); let s = ""; for (let k = 0; k < buf.length; k += 0x8000) s += String.fromCharCode(...buf.subarray(k, k + 0x8000)); return btoa(s); };
+  fontB64 = await Promise.all([b64("vendor/fonts/LiberationSans-Regular.ttf"), b64("vendor/fonts/LiberationSans-Bold.ttf")]);
+  return fontB64;
+}
+async function makePdf(r) {
+  if (!window.jspdf) await loadScript("vendor/jspdf-2.5.2.min.js");
+  if (!window.jspdf.jsPDF.API.autoTable) await loadScript("vendor/jspdf-autotable-3.8.4.min.js");
+  const [reg, bold] = await fontData();
+  const doc = new window.jspdf.jsPDF({ orientation: r.land ? "landscape" : "portrait", unit: "mm", format: "a4" });
+  doc.addFileToVFS("LS.ttf", reg); doc.addFont("LS.ttf", "LS", "normal");
+  doc.addFileToVFS("LSB.ttf", bold); doc.addFont("LSB.ttf", "LS", "bold");
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+  doc.setFont("LS", "normal"); doc.setFontSize(9); doc.setTextColor(110); doc.text("Europlumb · Warehouse in Paphos", 14, 14);
+  doc.setFont("LS", "bold"); doc.setFontSize(16); doc.setTextColor(20); doc.text(r.title, 14, 22);
+  doc.setFont("LS", "normal"); doc.setFontSize(10); doc.setTextColor(80); doc.text(r.sub, 14, 28);
+  const num = r.head.map((_, k) => r.rows.every((row) => typeof row[k] === "number"));
+  const cs = {}; num.forEach((n, k) => { if (n) cs[k] = { halign: "right" }; });
+  doc.autoTable({
+    head: [r.head], body: r.rows, foot: r.foot ? [r.foot] : undefined, startY: 33, showFoot: "lastPage",
+    styles: { font: "LS", fontSize: r.head.length > 9 ? 7.5 : 9, cellPadding: 1.8, lineColor: [225, 229, 238], lineWidth: 0.1 },
+    headStyles: { fillColor: [32, 53, 125], textColor: 255, fontStyle: "bold" },
+    footStyles: { fillColor: [235, 239, 248], textColor: 20, fontStyle: "bold" },
+    alternateRowStyles: { fillColor: [248, 249, 252] }, columnStyles: cs,
+    didParseCell: (d) => { if ((d.section === "head" || d.section === "foot") && num[d.column.index]) d.cell.styles.halign = "right"; },
+    margin: { left: 14, right: 14, bottom: 16 },
+  });
+  const n = doc.getNumberOfPages(), st = stamp();
+  for (let k = 1; k <= n; k++) { doc.setPage(k); doc.setFont("LS", "normal"); doc.setFontSize(8); doc.setTextColor(120); doc.text(st, 14, H - 8); doc.text(`Page ${k} of ${n}`, W - 14, H - 8, { align: "right" }); }
+  doc.save(r.file + ".pdf");
+}
 
 // ---------- admin ----------
 function renderAdmin() {
@@ -1043,7 +1244,6 @@ function permSummary(p) {
   const x = permsOf(p), t = x.types.filter((k) => TYPES[k]);
   const parts = [t.length ? "Enters: " + t.map((k) => TYPES[k].l).join(", ") : "Only looks (cannot enter moves)"];
   parts.push(x.edit_all ? "changes everyone's moves" : x.edit_own ? "changes own moves" : "cannot change moves");
-  if (!x.excel) parts.push("no Excel");
   return parts.join(" · ");
 }
 let permTarget = null;

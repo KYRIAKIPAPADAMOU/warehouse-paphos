@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Europlumb's Warehouse in Paphos</title>
-<meta name="app-version" content="35">
+<meta name="app-version" content="36">
 <meta name="description" content="Stock and moves of Europlumb's warehouse in Paphos. Created by Kyriaki Papadamou.">
 <meta name="theme-color" content="#20357D">
 <link rel="manifest" href="manifest.webmanifest">
@@ -31,6 +31,7 @@
     <button class="ghost small" id="menuBtn" aria-haspopup="true" aria-expanded="false">Menu ▾</button>
     <div class="menu" id="menu" hidden>
       <p class="menuwho" id="menuWho"></p>
+      <button id="repBtn"><i data-ic="chart"></i>Reports</button>
       <button id="prefBtn"><i data-ic="settings"></i>Settings</button>
       <button id="pwBtn"><i data-ic="key"></i>Change my password</button>
       <button id="outBtn"><i data-ic="logout"></i>Sign out</button>
@@ -81,14 +82,13 @@
     <div class="lowbar" id="lowBar" hidden role="alert"></div>
     <div class="newbar" id="newBar" hidden>
       <span id="newTxt"></span>
-      <span class="row"><button class="small" id="newShow">Show</button><button class="small ghost" id="newSeen">OK, seen</button></span>
+      <button type="button" class="linkbtn" id="newShow">Show</button>
+      <button type="button" class="nbx" id="newSeen" aria-label="OK, seen"><i data-ic="x"></i></button>
     </div>
     <div class="installbar" id="installBar" hidden></div>
 
     <div class="hero" id="hero" hidden>
-      <button class="heromain" id="newBtn"><i data-ic="plus"></i> New move<small>Dispatch, return, stock transfer…</small></button>
-      <button class="herosub" id="wbBtn"><i data-ic="file"></i> Read waybills<small>The app fills in the move from the waybill</small></button>
-      <button class="herosub" id="scanBtn"><i data-ic="camera"></i> Scan unit labels<small>The app fills in the move from the stickers</small></button>
+      <button class="heromain" id="newBtn"><i data-ic="plus"></i> New move<small>From a waybill, the unit labels or by hand</small></button>
       <p class="herodrop" id="heroDrop">On the computer you can also drag waybill files onto this box.</p>
     </div>
     <input type="file" id="wbIn" accept="image/*,application/pdf" multiple hidden>
@@ -104,16 +104,19 @@
     <div id="tab-stock" class="tab">
       <div class="grid" id="stockGrid"></div>
       <label class="check"><input type="checkbox" id="showOld"> Show the old models too (no longer in stock)</label>
-      <p class="hint">Tap a model to see all its moves.</p>
+      <p class="hint">Tap a model to see its details.</p>
     </div>
 
     <div id="tab-moves" class="tab" hidden>
       <div class="filters">
-        <input id="q" type="search" placeholder="Search waybill, date (e.g. 20/12), customer, model, serial…" aria-label="Search">
+        <input id="q" type="search" placeholder="Search customer, waybill, serial…" aria-label="Search">
+        <button type="button" class="ghost" id="fBtn" aria-expanded="false"><i data-ic="filter"></i>Filters<span id="fCount"></span></button>
+      </div>
+      <div class="frow" id="fRow" hidden>
         <select id="fType" aria-label="Type"></select>
         <select id="fModel" aria-label="Model"></select>
         <select id="fWho" aria-label="Entered by"></select>
-        <button class="ghost" id="xlsBtn"><i data-ic="download"></i>Excel</button>
+        <button type="button" class="linkbtn" id="fClear">Clear</button>
       </div>
       <p class="muted" id="movesCount"></p>
       <div id="moveList"></div>
@@ -232,6 +235,47 @@
   </div>
 </dialog>
 
+<dialog id="newDlg" class="sheet" aria-labelledby="newTitle">
+  <div class="sheetin">
+    <div class="dhead"><h2 id="newTitle">New move</h2><button type="button" class="xbtn" data-close aria-label="Close"><i data-ic="x"></i></button></div>
+    <div class="pick">
+      <button type="button" id="wbBtn"><i data-ic="file"></i><span><b>Waybill</b><small>Take a photo or choose the file. The app fills in the move.</small></span></button>
+      <button type="button" id="scanBtn"><i data-ic="camera"></i><span><b>Unit labels</b><small>Take a photo of the stickers on the boxes.</small></span></button>
+      <button type="button" id="handBtn"><i data-ic="edit"></i><span><b>By hand</b><small>Choose the models and write the details.</small></span></button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="modelDlg" class="sheet" aria-labelledby="mdTitle">
+  <div class="sheetin">
+    <div class="dhead"><div><h2 id="mdTitle"></h2><p class="dwho" id="mdSub"></p></div><button type="button" class="xbtn" data-close aria-label="Close"><i data-ic="x"></i></button></div>
+    <div id="mdBody"></div>
+    <div class="seg2"><button type="button" class="ghost" id="mdMoves">All its moves</button><button type="button" class="ghost" id="mdRep">Report</button></div>
+  </div>
+</dialog>
+
+<dialog id="repDlg" class="sheet wide" aria-labelledby="repTitle">
+  <form class="sheetin" id="repForm">
+    <div class="dhead"><h2 id="repTitle">Reports</h2><button type="button" class="xbtn" data-close aria-label="Close"><i data-ic="x"></i></button></div>
+    <div class="replist" id="repList" role="radiogroup" aria-label="Report"></div>
+    <div class="psec">
+      <label for="rPeriod">Period</label>
+      <select id="rPeriod">
+        <option value="tm">This month</option><option value="lm">Last month</option>
+        <option value="ty">This year</option><option value="ly">Last year</option>
+        <option value="all">From the start</option><option value="cu">Choose dates…</option>
+      </select>
+      <div class="two" id="rDates" hidden><label>From<input type="date" id="rFrom"></label><label>To<input type="date" id="rTo"></label></div>
+      <div id="rOne" hidden><label>Date<input type="date" id="rOn"></label></div>
+      <label for="rModel">Model</label>
+      <select id="rModel"></select>
+    </div>
+    <p class="muted small" id="rInfo"></p>
+    <p class="err" id="rErr" role="alert"></p>
+    <div class="seg2"><button type="button" class="ghost" id="rXls"><i data-ic="download"></i>Excel</button><button type="button" class="primary" id="rPdf"><i data-ic="download"></i>PDF</button></div>
+  </form>
+</dialog>
+
 <dialog id="histDlg" class="sheet" aria-labelledby="histTitle">
   <div class="sheetin">
     <div class="dhead"><div><h2 id="histTitle">Changes</h2><p class="dwho" id="histWhat"></p></div><button type="button" class="xbtn" data-close aria-label="Close"><i data-ic="x"></i></button></div>
@@ -251,7 +295,6 @@
   <form method="dialog" id="cancelForm" class="sheetin">
     <h2 id="cTitle">Cancel this move?</h2>
     <div class="ccard" id="cWhat"></div>
-    <div class="cstock" id="cStock"></div>
     <p class="muted small">Everyone will still see it, marked as cancelled.</p>
     <p class="err" id="cErr" role="alert"></p>
     <div class="seg2"><button type="button" id="cKeep">Keep it</button><button class="danger" type="submit">Cancel move</button></div>
@@ -281,7 +324,6 @@
     <fieldset class="perms"><legend>Changes</legend>
       <label class="check"><input type="checkbox" data-k="edit_own"> Can change or delete their own moves</label>
       <label class="check"><input type="checkbox" data-k="edit_all"> Can change or delete everyone's moves</label>
-      <label class="check"><input type="checkbox" data-k="excel"> Can download Excel</label>
     </fieldset>
     <fieldset class="perms"><legend>Notifications</legend>
       <label class="check"><input type="checkbox" data-k="notify_moves"> Is told about new moves from others</label>

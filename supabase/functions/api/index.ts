@@ -106,7 +106,7 @@ async function pushTo(userIds: string[], payload: Record<string, unknown>) {
   return sent;
 }
 
-const TYPE_TEXT: Record<string, string> = { out: "Delivery", in: "Received", ret: "Customer return", back: "Returned to supplier", adj: "Correction" };
+const TYPE_TEXT: Record<string, string> = { out: "Dispatched", in: "Stock transfer to Paphos", ret: "Customer return", back: "Returned to Europlumb", adj: "Correction" };
 
 async function notify(me: { id: string; display_name: string; role: string }, moveId: string, isEdit: boolean, codes: string[] = [], isCancel = false) {
   const { data: mv } = await admin.from("moves").select("*, move_items(model, qty, customer)").eq("id", moveId).maybeSingle();
@@ -130,7 +130,7 @@ async function notify(me: { id: string; display_name: string; role: string }, mo
   const odd = (Array.isArray(codes) ? codes : []).map((c) => String(c).slice(0, 40)).filter(Boolean).slice(0, 5);
   if (odd.length) {
     sent += await pushTo((people ?? []).filter((p) => p.id !== me.id).map((p) => p.id), {
-      kind: "odd", title: "⚠ Different model scanned",
+      kind: "odd", title: "Different model scanned",
       body: `${me.display_name} scanned ${odd.join(", ")}${mv.waybill ? " (waybill " + mv.waybill + ")" : ""}. This is not one of our CF models – please check.`,
       tag: "odd-" + moveId,
     });
@@ -140,12 +140,12 @@ async function notify(me: { id: string; display_name: string; role: string }, mo
   const low = st?.low_threshold ?? 2;
   const models = [...new Set(items.map((i) => i.model))];
   const { data: stock } = await admin.from("stock").select("model, qty").in("model", models);
-  const { data: active } = await admin.from("models").select("code").in("code", models).eq("active", true);
+  const { data: active } = await admin.from("models").select("code").in("code", models).eq("active", true).is("part_of", null);
   const act = new Set((active ?? []).map((m) => m.code));
   for (const s of stock ?? []) {
     if (!act.has(s.model) || s.qty > low) continue;
     sent += await pushTo(everyone, {
-      kind: "low", title: s.qty <= 0 ? `🔴 ${s.model}: none left` : `🔴 Only ${s.qty} left: ${s.model}`,
+      kind: "low", title: s.qty <= 0 ? `${s.model}: none left` : `Only ${s.qty} left: ${s.model}`,
       body: "Stock is low in the Paphos warehouse.", tag: "low-" + s.model,
     });
   }
@@ -168,7 +168,7 @@ Deno.serve(async (req) => {
     if (!me) return fail("Please sign in again.", 401);
     if (action === "vapid_key") return json({ publicKey: (await vapid()).publicKey });
     if (action === "notify") return json(await notify(me, b.move_id, !!b.edit, (b as unknown as { codes?: string[] }).codes ?? [], !!(b as unknown as { cancel?: boolean }).cancel));
-    if (action === "test_push") return json({ sent: await pushTo([me.id], { kind: "test", title: "Notifications are on ✔", body: "You will be told about new moves and low stock.", tag: "test" }) });
+    if (action === "test_push") return json({ sent: await pushTo([me.id], { kind: "test", title: "Notifications are on", body: "You will be told about new moves and low stock.", tag: "test" }) });
     if (me.role !== "admin") return fail("Only the owner can do this.", 403);
     if (action === "create_user") return await makeUser(b, b.role === "admin" ? "admin" : "staff");
     if (action === "set_password") {

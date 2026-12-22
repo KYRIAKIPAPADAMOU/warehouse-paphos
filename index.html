@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Europlumb's Warehouse in Paphos</title>
-<meta name="app-version" content="31">
+<meta name="app-version" content="32">
 <meta name="description" content="Stock and moves of Europlumb's warehouse in Paphos. Created by Kyriaki Papadamou.">
 <meta name="theme-color" content="#20357D">
 <link rel="manifest" href="manifest.webmanifest">
@@ -86,7 +86,7 @@
     <div class="installbar" id="installBar" hidden></div>
 
     <div class="hero" id="hero" hidden>
-      <button class="heromain" id="newBtn"><i data-ic="plus"></i> New move<small>Delivery, receipt, return…</small></button>
+      <button class="heromain" id="newBtn"><i data-ic="plus"></i> New move<small>Dispatch, return, stock transfer…</small></button>
       <button class="herosub" id="wbBtn"><i data-ic="file"></i> Read waybills<small>The app fills in the move from the waybill</small></button>
       <button class="herosub" id="scanBtn"><i data-ic="camera"></i> Scan unit labels<small>The app fills in the move from the stickers</small></button>
       <p class="herodrop" id="heroDrop">On the computer you can also drag waybill files onto this box.</p>
@@ -113,7 +113,7 @@
         <select id="fType" aria-label="Type"></select>
         <select id="fModel" aria-label="Model"></select>
         <select id="fWho" aria-label="Entered by"></select>
-        <button class="ghost" id="xlsBtn">⬇ Excel</button>
+        <button class="ghost" id="xlsBtn"><i data-ic="download"></i>Excel</button>
       </div>
       <p class="muted" id="movesCount"></p>
       <div id="moveList"></div>
@@ -266,10 +266,10 @@
   <form method="dialog" id="permForm">
     <h2 id="permTitle">What can this person do?</h2>
     <fieldset class="perms"><legend>Can enter these moves</legend>
-      <label class="check"><input type="checkbox" data-t="out"> Delivery to customer</label>
-      <label class="check"><input type="checkbox" data-t="in"> Received from supplier</label>
-      <label class="check"><input type="checkbox" data-t="ret"> Return from customer</label>
-      <label class="check"><input type="checkbox" data-t="back"> Back to supplier</label>
+      <label class="check"><input type="checkbox" data-t="out"> Dispatched to customer</label>
+      <label class="check"><input type="checkbox" data-t="in"> Stock transfer to Paphos</label>
+      <label class="check"><input type="checkbox" data-t="ret"> Returned by customer</label>
+      <label class="check"><input type="checkbox" data-t="back"> Returned to Europlumb</label>
       <label class="check"><input type="checkbox" data-t="adj"> Stock correction</label>
     </fieldset>
     <fieldset class="perms"><legend>Changes</legend>

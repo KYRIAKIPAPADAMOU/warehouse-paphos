@@ -2,7 +2,7 @@
 "use strict";
 (() => {
 const CFG = window.WP_CONFIG;
-const APP_VERSION = "31"; // also in index.html (meta app-version), version.json and sw.js
+const APP_VERSION = "32"; // also in index.html (meta app-version), version.json and sw.js
 // the page and the code must be the same version; if the phone kept an older page, fetch it fresh once
 {
   const pv = document.querySelector('meta[name="app-version"]')?.content, cv = APP_VERSION;
@@ -19,10 +19,10 @@ const fmtD = (s) => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 
 const fmtDT = (s) => { if (!s) return ""; const d = new Date(s); return d.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); };
 
 const TYPES = {
-  out: { l: "Delivery", long: "Delivery to customer", s: -1, cust: true },
-  in: { l: "Received", long: "Received from supplier", s: 1 },
-  ret: { l: "Customer return", long: "Return from customer", s: 1, cust: true },
-  back: { l: "Back to supplier", long: "Back to supplier", s: -1 },
+  out: { l: "Dispatched", long: "Dispatched to customer", s: -1, cust: true },
+  in: { l: "Stock transfer", long: "Stock transfer to Paphos", s: 1 },
+  ret: { l: "Customer return", long: "Returned by customer", s: 1, cust: true },
+  back: { l: "To Europlumb", long: "Returned to Europlumb", s: -1 },
   adj: { l: "Correction", long: "Stock correction", s: 1 },
 };
 
@@ -284,7 +284,7 @@ function renderStock() {
     const label = m.part_of ? (m.part === "in" ? "Indoor unit only" : "Outdoor unit only") : (m.btu ? m.btu.toLocaleString("en-GB") + " BTU" : "");
     h += `<div class="cell${isLow ? " low" : ""}${m.active ? "" : " old"}" data-model="${esc(m.code)}" role="button" tabindex="0" title="See the moves of ${esc(m.code)}">
       <div class="code">${esc(m.code)}</div><div class="btu">${esc(label)}</div>
-      <div class="qty">${q} <small>units</small></div>${!m.active ? `<div class="btu">No longer stocked · delivered in total: ${outTotal(m.code)}</div>` : ""}
+      <div class="qty">${q} <small>units</small></div>${!m.active ? `<div class="btu">No longer stocked · dispatched in total: ${outTotal(m.code)}</div>` : ""}
       ${isLow ? `<span class="flag">${q === 0 ? "None left" : q < 0 ? "Below zero – please check" : "Only " + q + " left"}</span>` : ""}
       ${codes ? `<div class="codes">${esc(codes)}</div>` : ""}</div>`;
   }
@@ -348,7 +348,7 @@ function renderMoves(onlyNew = false) {
       const c = lineCust(m, i);
       return `<li><b>${esc(i.model)}</b> × ${Math.abs(i.qty)}${m.type === "adj" ? (i.qty < 0 ? " (minus)" : " (plus)") : ""}${c && T.cust ? ` → ${esc(c)}` : ""}${i.label ? ` <span class="muted">[${esc(i.label)}]</span>` : ""}</li>`;
     }).join("");
-    const head = T.cust ? "" : m.type === "in" ? "From supplier" : m.type === "back" ? "To supplier" : "Stock correction";
+    const head = T.cust ? "" : m.type === "in" ? "From Europlumb" : m.type === "back" ? "To Europlumb" : "Stock correction";
     const ser = (m.serials || []).filter((s) => s.serial).map((s) => esc(s.serial)).join(", ");
     const cx = !!m.cancelled_at;
     h += `<article class="mv${newIds.has(m.id) ? " new" : ""}${cx ? " cancelled" : ""}">
@@ -454,7 +454,7 @@ function setType(t, chosen = true) {
   draftType = t; typeChosen = chosen;
   $("dType").classList.toggle("need", !chosen);
   $("dType").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(chosen && b.dataset.type === t)));
-  $("dWayL").firstChild.textContent = t === "in" ? "Invoice / delivery note number" : t === "adj" ? "Reference (optional)" : "Waybill number";
+  $("dWayL").firstChild.textContent = t === "in" ? "Transfer / delivery note number" : t === "adj" ? "Reference (optional)" : "Waybill number";
   document.querySelectorAll("#lines .line").forEach((l) => { l.classList.toggle("nocust", !TYPES[t].cust); l.querySelector(".cust").hidden = !TYPES[t].cust; l.querySelector(".qlbl").firstChild.textContent = t === "adj" ? "± Qty" : "Qty"; });
   checkStock();
 }
@@ -673,7 +673,7 @@ function applyWaybill(r, url, pdf) {
   const allowed = myTypes();
   let t = ["out", "in", "ret", "back"].includes(r.type) ? r.type : "";
   let sure = true;
-  if (!t) { issues.push("It is not clear if this is a delivery or a receipt. Please select the type of move below."); t = allowed.includes("out") ? "out" : allowed[0]; sure = false; }
+  if (!t) { issues.push("The type of move is not clear. Please select it below."); t = allowed.includes("out") ? "out" : allowed[0]; sure = false; }
   else if (!allowed.includes(t)) { issues.push(`This looks like “${TYPES[t].long}”, which you cannot enter. Please check.`); t = allowed[0]; sure = false; }
   setType(t, sure);
   const d = typeof r.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : "";
@@ -785,7 +785,7 @@ function renderScan() {
   const missing = scanned.filter((x) => !x.serial).length;
   const rows = scanned.map((x, i) => {
     const s = sold[norm(x.serial)];
-    const warn = s && draftType === "out" ? `Already delivered on ${fmtD(s.date)}${s.customer ? " (" + s.customer + ")" : ""}` : isForeign(x) ? `Code ${x.code} is not one of our models. The others will be told when you save.` : "";
+    const warn = s && draftType === "out" ? `Already dispatched on ${fmtD(s.date)}${s.customer ? " (" + s.customer + ")" : ""}` : isForeign(x) ? `Code ${x.code} is not one of our models. The others will be told when you save.` : "";
     const name = x.model ? `${esc(x.model)} · ${partName(x.part)}` : isForeign(x) ? esc(x.code) : "Unknown unit";
     const ser = x.serial ? `<span class="sn">${esc(x.serial)}</span>`
       : typing === i ? `<span class="sntype"><input data-sertxt="${i}" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Serial number"><button type="button" class="small primary" data-serok="${i}">OK</button></span>`

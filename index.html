@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Europlumb's Warehouse in Paphos</title>
-<meta name="app-version" content="34">
+<meta name="app-version" content="35">
 <meta name="description" content="Stock and moves of Europlumb's warehouse in Paphos. Created by Kyriaki Papadamou.">
 <meta name="theme-color" content="#20357D">
 <link rel="manifest" href="manifest.webmanifest">
@@ -250,10 +250,11 @@
 <dialog id="cancelDlg" class="sheet" aria-labelledby="cTitle">
   <form method="dialog" id="cancelForm" class="sheetin">
     <h2 id="cTitle">Cancel this move?</h2>
-    <p id="cWhat" class="cwhat"></p>
-    <p class="muted small">It stays in the list, crossed out, and no longer counts in the stock.</p>
+    <div class="ccard" id="cWhat"></div>
+    <div class="cstock" id="cStock"></div>
+    <p class="muted small">Everyone will still see it, marked as cancelled.</p>
     <p class="err" id="cErr" role="alert"></p>
-    <div class="seg2"><button type="button" id="cKeep">No</button><button class="danger" type="submit">Yes, cancel it</button></div>
+    <div class="seg2"><button type="button" id="cKeep">Keep it</button><button class="danger" type="submit">Cancel move</button></div>
   </form>
 </dialog>
 

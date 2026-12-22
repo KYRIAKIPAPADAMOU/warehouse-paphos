@@ -313,3 +313,11 @@ dialog.sheet[open] { position: fixed; inset: 12px; width: auto; height: fit-cont
 .hrow ins { text-decoration: none; color: var(--ink); font-weight: 600; }
 .meta .linkbtn { font-size: inherit; padding: 0; min-height: 0; }
 .cwhat { margin: 0; font-weight: 600; }
+.ccard { background: var(--bg); border-radius: 12px; padding: 12px 14px; }
+.ccard p { margin: 0; }
+.ccard .ct { color: var(--mute); font-size: .9rem; }
+.ccard .cc { font-weight: 700; font-size: 1.1rem; margin-top: 2px; }
+.ccard .ci { margin-top: 2px; }
+.cstock { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+.cstock:empty { display: none; }
+.cstock .cl { width: 100%; color: var(--mute); font-size: .85rem; }

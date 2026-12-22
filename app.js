@@ -2,7 +2,7 @@
 "use strict";
 (() => {
 const CFG = window.WP_CONFIG;
-const APP_VERSION = "34"; // also in index.html (meta app-version), version.json and sw.js
+const APP_VERSION = "35"; // also in index.html (meta app-version), version.json and sw.js
 // the page and the code must be the same version; if the phone kept an older page, fetch it fresh once
 {
   const pv = document.querySelector('meta[name="app-version"]')?.content, cv = APP_VERSION;
@@ -395,7 +395,16 @@ $("moveList").addEventListener("click", async (e) => {
 let cancelTarget = null;
 function openCancel(m) {
   cancelTarget = m; $("cErr").textContent = "";
-  $("cWhat").textContent = `${fmtD(m.date)}${m.waybill ? " · waybill " + m.waybill : ""} · ${m.move_items.map((i) => i.model + " × " + Math.abs(i.qty)).join(", ")}`;
+  const T = TYPES[m.type] || {}, st = stockMap();
+  const custs = [...new Set(m.move_items.map((i) => lineCust(m, i)).filter(Boolean))];
+  $("cWhat").innerHTML = `<p class="ct">${esc(T.long || m.type)} · ${fmtD(m.date)}${m.waybill ? " · Waybill " + esc(m.waybill) : ""}</p>` +
+    (custs.length ? `<p class="cc">${esc(custs.join(", "))}</p>` : "") +
+    `<p class="ci">${m.move_items.map((i) => esc(i.model) + " × " + Math.abs(i.qty)).join(" · ")}</p>`;
+  // what happens to the stock: the move's effect is taken back
+  const eff = {};
+  for (const i of m.move_items) eff[i.model] = (eff[i.model] || 0) - (T.s || 0) * i.qty;
+  const rows = Object.entries(eff).filter(([, d]) => d).map(([mo, d]) => { const now = st[mo] || 0; return `<span><b>${esc(mo)}</b> ${now} → ${now + d}</span>`; });
+  $("cStock").innerHTML = rows.length ? `<span class="cl">Stock after cancelling</span>${rows.join("")}` : "";
   $("cancelDlg").showModal();
 }
 $("cKeep").onclick = () => $("cancelDlg").close();

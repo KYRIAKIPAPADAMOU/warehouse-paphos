@@ -2,7 +2,7 @@
 "use strict";
 (() => {
 const CFG = window.WP_CONFIG;
-const APP_VERSION = "32"; // also in index.html (meta app-version), version.json and sw.js
+const APP_VERSION = "33"; // also in index.html (meta app-version), version.json and sw.js
 // the page and the code must be the same version; if the phone kept an older page, fetch it fresh once
 {
   const pv = document.querySelector('meta[name="app-version"]')?.content, cv = APP_VERSION;
@@ -319,7 +319,7 @@ function renderTypeFilter() {
   $("fType").value = v;
 }
 
-function canEdit(m) { return me.role === "admin" || (!settings.locked && (can("edit_all") || (m.created_by === me.id && can("edit_own")))); }
+function canEdit(m) { return me.role === "admin" || (!settings.locked && myTypes().includes(m.type) && (can("edit_all") || (m.created_by === me.id && can("edit_own")))); } // only own moves, and only types this person may enter
 function lineCust(m, it) { return it.customer || m.customer || ""; }
 
 function filtered() {
@@ -355,7 +355,7 @@ function renderMoves(onlyNew = false) {
       <div><div class="d">${fmtD(m.date)}</div><span class="t ${m.type}">${esc(T.l)}</span>${cx ? `<span class="cxbadge">${ic("ban")}Cancelled</span>` : ""}</div>
       <div>${head ? `<div>${head}</div>` : ""}${m.waybill ? `<div class="meta">Waybill <b>${esc(m.waybill)}</b>${m.project ? " · " + esc(m.project) : ""}</div>` : m.project ? `<div class="meta">${esc(m.project)}</div>` : ""}
         <ul>${lines}</ul>${(m.extras || []).length ? `<details class="extras"><summary>${ic("package")}+ ${m.extras.length} other material${m.extras.length === 1 ? "" : "s"}</summary><ul>${m.extras.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}${m.note ? `<div class="meta">Note: ${esc(m.note)}</div>` : ""}${ser ? `<div class="ser">Serials: ${ser}</div>` : ""}
-        <div class="meta">by <b>${esc(whoOf(m))}</b>${m.imported ? "" : " · " + fmtDT(m.created_at)}${m.edited_at ? ` · changed by ${esc(nameOf(m.edited_by) || "—")} ${fmtDT(m.edited_at)}` : ""}</div>${cx ? `<div class="cxline">${ic("ban")}Cancelled by <b>${esc(nameOf(m.cancelled_by) || "—")}</b> · ${fmtDT(m.cancelled_at)}${m.cancel_reason ? " · " + esc(m.cancel_reason) : ""} — not counted in the stock</div>` : ""}</div>
+        <div class="meta">by <b>${esc(whoOf(m))}</b>${m.imported ? "" : " · " + fmtDT(m.created_at)}${m.edited_at ? ` · edited by ${esc(nameOf(m.edited_by) || "—")} ${fmtDT(m.edited_at)} <button type="button" class="linkbtn" data-hist="${m.id}">See changes</button>` : ""}</div>${cx ? `<div class="cxline">${ic("ban")}Cancelled by <b>${esc(nameOf(m.cancelled_by) || "—")}</b> · ${fmtDT(m.cancelled_at)}${m.cancel_reason ? " · " + esc(m.cancel_reason) : ""} — not counted in the stock</div>` : ""}</div>
       <div class="acts">${m.file_path ? `<button class="small ghost" data-file="${esc(m.file_path)}">${ic("file")}See waybill</button>` : ""}${canEdit(m) && !cx ? `<button class="small ghost" data-edit="${m.id}">Edit</button><button class="small red" data-cancel="${m.id}">Cancel move</button>` : ""}${me.role === "admin" ? `<button class="small ghost danger-t" data-del="${m.id}">Delete for good</button>` : ""}</div>
     </article>`;
   }
@@ -376,6 +376,7 @@ $("moveList").addEventListener("click", async (e) => {
     if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
     return;
   }
+  const hb = e.target.closest("[data-hist]"); if (hb) return openHistory(moves.find((m) => m.id === hb.dataset.hist));
   if (e.target.closest("[data-cancel], [data-edit], [data-del], [data-file]") && needNet()) return;
   const cb = e.target.closest("[data-cancel]");
   if (cb) return openCancel(moves.find((m) => m.id === cb.dataset.cancel));
@@ -911,6 +912,33 @@ async function scanFiles(fs) {
     if (!$("dlg").open || ctl.signal.aborted) { if ($("dlg").open) aiShow("warn", "Reading stopped.", [], ""); return; }
     aiShow("warn", "Could not read the label", [e.message, "You can choose the model and number by hand."], "");
   }
+}
+
+// ---------- history of changes: old values crossed out in red, new values next to them ----------
+async function openHistory(m) {
+  if (!m) return;
+  const box = $("histList"); box.innerHTML = '<p class="muted">Loading…</p>';
+  $("histWhat").textContent = `${fmtD(m.date)} · ${TYPES[m.type]?.long || m.type}${m.waybill ? " · waybill " + m.waybill : ""}`;
+  $("histDlg").showModal();
+  const { data, error } = await sb.from("move_edits").select("*").eq("move_id", m.id).order("edited_at", { ascending: false });
+  if (error) { box.innerHTML = '<p class="muted">Could not load the changes. Check the internet.</p>'; return; }
+  if (!data.length) { box.innerHTML = '<p class="muted">This move was edited before changes were recorded, so the old values are not known.</p>'; return; }
+  box.innerHTML = data.map((e) => `<div class="hist"><p class="hwho">Edited by <b>${esc(nameOf(e.edited_by) || "—")}</b> · ${fmtDT(e.edited_at)}</p>${diffRows(e.before, e.after)}</div>`).join("");
+}
+function diffRows(a, b) {
+  const rows = [], row = (label, o, n) => rows.push(`<div class="hrow"><span class="hl">${esc(label)}</span><span>${o !== "" ? `<del>${esc(o)}</del>` : ""}${o !== "" && n !== "" ? " " : ""}${n !== "" ? `<ins>${esc(n)}</ins>` : ""}</span></div>`);
+  const v = (x) => (x == null ? "" : String(x));
+  if (v(a.type) !== v(b.type)) row("Type", TYPES[a.type]?.long || v(a.type), TYPES[b.type]?.long || v(b.type));
+  if (v(a.date) !== v(b.date)) row("Date", fmtD(v(a.date)), fmtD(v(b.date)));
+  if (v(a.waybill) !== v(b.waybill)) row("Waybill", v(a.waybill), v(b.waybill));
+  const line = (i) => `${i.model} × ${Math.abs(i.qty)}${i.customer ? " → " + i.customer : ""}`;
+  const ai = (a.items || []).map(line), bi = (b.items || []).map(line);
+  const gone = ai.filter((x) => !bi.includes(x)), added = bi.filter((x) => !ai.includes(x));
+  if (gone.length || added.length) row("Units", gone.join(", "), added.join(", "));
+  if (v(a.note) !== v(b.note)) row("Note", v(a.note), v(b.note));
+  const ae = (a.extras || []).join(", "), be = (b.extras || []).join(", ");
+  if (ae !== be) row("Other materials", ae, be);
+  return rows.join("") || '<p class="muted small">No visible change.</p>';
 }
 
 // ---------- Excel ----------

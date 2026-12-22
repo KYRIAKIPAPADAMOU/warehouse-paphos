@@ -329,3 +329,9 @@ end $$;
 revoke execute on function public.cancel_move(uuid, text) from public, anon;
 grant execute on function public.cancel_move(uuid, text) to authenticated;
 -- save_move: a cancelled move cannot be edited (update ... where id = p_id and cancelled_at is null)
+
+-- ===== 2026-12-22: edit/cancel only own moves of allowed types; history of edits =====
+-- private.may_change_move(owner, type) = may_change(owner) and can_type(type); used by "moves edit" and can_edit_move.
+-- "moves delete" is administrator only (others cancel, so the move stays visible).
+-- public.move_edits(move_id, edited_by, edited_at, before jsonb, after jsonb): written by save_move on every edit
+-- (snapshot from private.move_snap), readable by every member, never updated or deleted by users.

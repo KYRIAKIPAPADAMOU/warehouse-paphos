@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Europlumb's Warehouse in Paphos</title>
-<meta name="app-version" content="32">
+<meta name="app-version" content="33">
 <meta name="description" content="Stock and moves of Europlumb's warehouse in Paphos. Created by Kyriaki Papadamou.">
 <meta name="theme-color" content="#20357D">
 <link rel="manifest" href="manifest.webmanifest">
@@ -229,6 +229,13 @@
       <button type="button" class="prefbtn" id="installBtn" hidden><i data-ic="download"></i><span>Install the app on this device</span></button>
       <button type="button" class="prefbtn" id="verBtn"><i data-ic="refresh"></i><span>Check for updates<small id="verTxt"></small></span></button>
     </section>
+  </div>
+</dialog>
+
+<dialog id="histDlg" class="sheet" aria-labelledby="histTitle">
+  <div class="sheetin">
+    <div class="dhead"><div><h2 id="histTitle">Changes</h2><p class="dwho" id="histWhat"></p></div><button type="button" class="xbtn" data-close aria-label="Close"><i data-ic="x"></i></button></div>
+    <div id="histList"></div>
   </div>
 </dialog>
 

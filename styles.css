@@ -301,3 +301,14 @@ dialog.sheet[open] { position: fixed; inset: 12px; width: auto; height: fit-cont
 .scanbox .sntype { display: flex; gap: 6px; margin-top: 4px; }
 .scanbox .sntype input { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .scanbox .rm { color: var(--mute); }
+
+/* history of changes */
+.hist { border-top: 1px solid var(--line); padding: 10px 0; }
+.hist:first-child { border-top: 0; }
+.hwho { margin: 0 0 6px; color: var(--mute); font-size: .92rem; }
+.hrow { display: grid; grid-template-columns: 110px 1fr; gap: 8px; padding: 3px 0; }
+.hl { color: var(--mute); font-size: .9rem; }
+.hrow del, .hrow ins { display: block; }
+.hrow del { color: #c62828; text-decoration: line-through; text-decoration-color: #c62828; text-decoration-thickness: 2px; margin-right: 6px; }
+.hrow ins { text-decoration: none; color: var(--ink); font-weight: 600; }
+.meta .linkbtn { font-size: inherit; padding: 0; min-height: 0; }
